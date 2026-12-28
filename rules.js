@@ -10,13 +10,8 @@ function side(k,x,delta){
 }
 const average=(a,n)=>{let s=0;return a.map((r,i)=>{s+=r[1]-(i>=n?a[i-n][1]:0);return i<n-1?null:s/n})};
 const trend=(x,m50,m200)=>[m50,m200].filter(v=>x>v).length-1;
-const last=(m,i)=>m['m'+i]?.at(-1)||m['h'+i]?.at(-1);
-// Giá đóng cửa ngày, phiên đang chạy lấy giá mới nhất.
-function closes(m,i){
- const now=last(m,i),a=m['d'+i];if(!now||!a?.length)return;
- const day=Math.floor(now[0]/86400)*86400;
- return [...a.filter(r=>r[0]<day).map(r=>[iso(r[0]),r[4]]),[iso(day),now[4]]]
-}
+// Giá đóng cửa ngày. Chuỗi d0..d3 chỉ có phiên đã đóng cửa.
+const closes=(m,i)=>m['d'+i]?.length?m['d'+i].map(r=>[iso(r[0]),r[4]]):undefined;
 const flows=o=>Object.entries(o||{}).sort(([a],[b])=>a.localeCompare(b)).map(([d,[x]])=>[d,x]);
 const nets=m=>(m.cot||[]).map(([d,long,short])=>[d,long-short]);
 // Nhãn của mọi yếu tố tại thời điểm hiện tại.
@@ -28,21 +23,21 @@ function sides(m,db){
  const f=m.fedOdds?.rows;if(f?.length>1)out.fed=side('fed',0,-(f.at(-1)[1]-f.at(-2)[1])*400);
  return out
 }
-// Các mốc giá và ADR: trung bình của (cao nhất - thấp nhất) mỗi phiên, 14 phiên đã xong.
+// Các mốc giá và ADR: trung bình của (cao nhất - thấp nhất) 14 phiên gần nhất.
 function levels(m){
- const now=last(m,0);if(!now||!(m.d0?.length>20))return;
- const p=now[4],day=Math.floor(now[0]/86400)*86400,done=m.d0.filter(r=>r[0]<day),run=['d0','h0','m0'].flatMap(k=>(m[k]||[]).filter(r=>r[0]>=day));
+ const done=m.d0||[];if(!(done.length>20))return;
+ const [day,,top,bottom,p]=done.at(-1);
  const high=a=>Math.max(...a.map(r=>r[2])),low=a=>Math.min(...a.map(r=>r[3])),year=done.filter(r=>r[0]>=day-365*86400),gold=closes(m,0);
- const adr=n=>done.slice(-n).reduce((s,r)=>s+r[2]-r[3],0)/n,marks=[['Đỉnh 1 năm',high([...year,...run])],['Đáy 1 năm',low([...year,...run])],['Đỉnh 20 phiên',high(done.slice(-20))],['Đáy 20 phiên',low(done.slice(-20))]];
+ const adr=n=>done.slice(-n).reduce((s,r)=>s+r[2]-r[3],0)/n,marks=[['Đỉnh 1 năm',high(year)],['Đáy 1 năm',low(year)],['Đỉnh 20 phiên',high(done.slice(-20))],['Đáy 20 phiên',low(done.slice(-20))]];
  for(const n of [50,200])if(gold.length>=n)marks.push(['Trung bình '+n+' phiên',average(gold,n).at(-1)]);
  const merged=[];
  for(const [name,v] of marks.sort((a,b)=>b[1]-a[1])){const same=merged.find(x=>Math.abs(x[1]-v)<.05);if(same)same[0]+=' · '+name.toLowerCase();else merged.push([name,v])}
- return {price:p,day:iso(day),marks:merged,adr:adr(14),adr5:adr(5),high:high(run),low:low(run)}
+ return {price:p,day:iso(day),marks:merged,adr:adr(14),adr5:adr(5),high:top,low:bottom}
 }
 // Kiểm tra nhãn: tỷ lệ vàng cao hơn sau 5 phiên. Chuỗi ngày và tuần tính lại từ lịch sử,
 // yếu tố còn lại dùng nhật ký db.log. Chỉ dùng số liệu đã công bố tại ngày đó.
 function trust(m,db,ahead=5){
- const now=last(m,0),day=now?Math.floor(now[0]/86400)*86400:0,g=(m.d0||[]).filter(r=>r[0]<day).map(r=>[iso(r[0]),r[4]]),m50=average(g,50),m200=average(g,200);
+ const g=closes(m,0)||[],m50=average(g,50),m200=average(g,200);
  const past=(k,a,lag)=>{let i=-1;const src=a||[];return g.map(([d])=>{const until=new Date(Date.parse(d)-lag*DAY).toISOString().slice(0,10);while(i+1<src.length&&src[i+1][0]<=until)i++;return i<1?undefined:side(k,src[i][1],src[i][1]-src[i-1][1])})};
  const log=k=>g.map(([d])=>db.log?.[d]?.[k]);
  const series={trend:g.map((r,i)=>m200[i]===null?undefined:trend(r[1],m50[i],m200[i])),dxy:past('dxy',(m.d2||[]).map(r=>[iso(r[0]),r[4]]),0),real:past('real',db.real,1),cot:past('cot',nets(m),3),vix:past('vix',m.vix,0),fed:log('fed'),cpi:log('cpi'),un:log('un'),jobs:log('jobs'),etf:log('etf'),cb:log('cb')};

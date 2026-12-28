@@ -19,22 +19,22 @@ git push -u origin main
 
 3. Settings → Pages → Build and deployment → Source → GitHub Actions.
 4. Actions → Market data → Run workflow → main. Sau khi chạy thành công, xem địa chỉ trong Settings → Pages. Thường là https://USER.github.io/REPO/
-5. Lịch chạy 5 phút một lần (GitHub có thể trễ hoặc bỏ lượt). Giá phút, giá giờ và tin tải mỗi lượt, lịch kinh tế và xác suất Fed mỗi 30 phút, giá ngày và dữ liệu FRED mỗi 6 giờ, ETF, ngân hàng trung ương và Trung Quốc mỗi ngày. Cho phép Actions ghi vào nhánh mặc định để lưu lịch sử. Nếu nhánh được bảo vệ, cần điều chỉnh quy trình ghi dữ liệu. Xem nhật ký Actions khi bị lỗi. Lịch có thể trễ và có thể bị GitHub tạm dừng khi repo công khai không hoạt động lâu.
+5. Lịch chạy mỗi ngày lúc 06:17 giờ Việt Nam, sau khi phiên New York đóng cửa, và lượt dự phòng 07:47. Mỗi lượt tải lại toàn bộ dữ liệu. FRED, ETF, ngân hàng trung ương và Trung Quốc tải một lần mỗi ngày. Muốn có số liệu sớm hơn thì bấm Run workflow. Cho phép Actions ghi vào nhánh mặc định để lưu lịch sử. Nếu nhánh được bảo vệ, cần điều chỉnh quy trình ghi dữ liệu. Xem nhật ký Actions khi bị lỗi. Lịch có thể trễ và có thể bị GitHub tạm dừng khi repo công khai không hoạt động lâu.
 
 ## Nguồn và cách đọc
 
-- Yahoo Finance GC=F, CL=F, DX-Y.NYB. Dữ liệu ngày, có thể gồm phiên chưa đóng. Giá USD của hợp đồng tương lai vàng và WTI, không phải vàng giao ngay, SJC hay Brent. Chuyển hợp đồng có thể gây bước nhảy.
+- Yahoo Finance GC=F, CL=F, DX-Y.NYB. Chỉ dùng nến ngày của phiên đã đóng cửa lúc 17:00 giờ New York. Giá USD của hợp đồng tương lai vàng và WTI, không phải vàng giao ngay, SJC hay Brent. Chuyển hợp đồng có thể gây bước nhảy.
 - FRED DFII10 theo ngày. CPIAUCNS tính % thay đổi 12 tháng, UNRATE theo %, PAYEMS lấy chênh lệch tháng tính bằng nghìn. Dữ liệu tháng có thể được sửa đổi. Trục ngày dùng kỳ thống kê. Điểm thiếu được bỏ qua, đường nối qua khoảng trống.
 - World Gold Council Gold Demand Trends, bảng cung cầu theo quý. ETF gồm sản phẩm tương tự, NHTW gồm các tổ chức chính thức khác. Mỗi lần đọc 5 quý và tích lũy lịch sử. Nguồn web có thể đổi cấu trúc hoặc hạn chế tải. Kiểm tra ngày cuối mỗi biểu đồ. Khi tải lỗi, giữ dữ liệu cũ nếu có.
 - Khung T là tháng, N là năm, tính lùi từ điểm mới nhất mỗi chuỗi ngày. Biểu đồ tháng hiện tối đa 24 điểm, quý tối đa 8. Số thay đổi là chênh lệch so với điểm liền trước, đpt là điểm phần trăm.
 - Xác suất lãi suất Fed tính từ giá hợp đồng tương lai Fed Funds 30 ngày (ZQ) trên Yahoo theo phương pháp của CME: so lãi suất trước và sau cuộc họp gần nhất, mỗi bước 0,25 điểm phần trăm. Đây là ước tính, có thể lệch FedWatch vài điểm.
 - Xu hướng vàng so giá với trung bình 50 và 200 phiên của GC=F. Chuỗi hợp đồng tương lai có bước nhảy khi chuyển kỳ hạn. Đỉnh và đáy 1 năm tính theo giá cao nhất, thấp nhất trong phiên.
-- Bạc SI=F và VIX từ Yahoo Finance, cập nhật mỗi 30 phút.
+- Bạc SI=F và VIX từ Yahoo Finance, giá đóng cửa ngày.
 - Quỹ đầu cơ lấy từ báo cáo COT của CFTC, nhóm Managed Money, chỉ hợp đồng tương lai, vàng COMEX (mã 088691). Mua ròng bằng vị thế mua trừ vị thế bán. Báo cáo hằng tuần, công bố chậm vài ngày.
 - Vàng của Trung Quốc lấy từ bảng Official Reserve Assets của SAFE, đơn vị vạn ounce đổi ra tấn. Lượng mua là chênh lệch giữa hai tháng liền nhau. Tháng thiếu trong bảng nguồn được bỏ qua.
 - ETF và ngân hàng trung ương theo tháng đọc từ bài báo cáo tháng của WGC. Khi bài ETF không ghi rõ mức thay đổi trong tháng, lấy chênh lệch tổng nắm giữ hai tháng liền nhau, có thể lệch 1 đến 2 tấn do WGC điều chỉnh số cũ.
 - Ngưỡng trung tính của từng yếu tố nằm trong biến `quiet` ở rules.js, dùng chung cho trang và update.mjs. Ô Nhận định ghép câu theo quy tắc, đếm các nhãn và không tính trọng số. PBoC không được đếm vì đã nằm trong số ngân hàng trung ương.
-- ADR là trung bình của (cao nhất trừ thấp nhất) mỗi phiên GC=F, tính trên 14 phiên đã xong, không gồm phiên đang chạy.
+- ADR là trung bình của (cao nhất trừ thấp nhất) mỗi phiên GC=F, tính trên 14 phiên đã đóng cửa gần nhất.
 - Bảng độ tin cậy so nhãn với giá vàng sau 5 phiên. Xu hướng, USD, lợi suất thực, COT và VIX tính lại từ lịch sử. Fed, CPI, việc làm, thất nghiệp, ETF và ngân hàng trung ương dùng nhật ký `log` trong docs/data.js, ghi mỗi phiên khi update.mjs chạy.
 - Mỗi dòng trong phần Vĩ mô bấm được để xem biểu đồ lớn, giải thích và liên kết nguồn.
 - Nút Hỏi AI ghép vai trò chuyên gia, số liệu đang hiển thị và câu hỏi thành một đoạn văn bản, chép vào bộ nhớ tạm rồi mở claude.ai để người dùng tự dán. Trang không gọi API, không cần khóa và không tự gửi gì. Sửa nội dung trong hàm `prompt` ở overview.js.

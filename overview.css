@@ -65,5 +65,5 @@ article .odds{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:10
 @media(max-width:600px){main,header>div{padding:10px 12px}header>div{flex-wrap:nowrap}header small{font-size:10px;text-align:right;margin-left:auto}#refresh span,.hint{display:none}#refresh{font-size:15px;padding:3px 9px}
 #askbtn{position:fixed;right:14px;bottom:14px;z-index:5;padding:11px 18px;font-size:14px;box-shadow:0 6px 20px #0b3b3640}footer{padding-bottom:64px}
 #quotes{grid-template-columns:repeat(2,1fr)}#quotes button{padding:9px}#quotes strong{font-size:18px}.factors{flex-direction:column;gap:2px}.say{font-size:16px}
-#frames{width:100%;justify-content:space-between}#frames button{padding:5px}#stage{flex:none;height:220px;min-height:0}#mini{grid-template-columns:minmax(0,1fr)}.m{grid-template-columns:minmax(0,1fr) 28vw}#question,#input,select{font-size:16px}}
+#frames{width:100%;justify-content:flex-start}#frames button{padding:5px}#stage{flex:none;height:220px;min-height:0}#mini{grid-template-columns:minmax(0,1fr)}.m{grid-template-columns:minmax(0,1fr) 28vw}#question,#input,select{font-size:16px}}
 #panel:fullscreen #stage{height:auto;flex:1}

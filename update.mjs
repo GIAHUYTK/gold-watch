@@ -16,6 +16,13 @@ async function refresh(k,load){
  catch(e){m.errors.push(k);console.warn(k,e.message)}
 }
 const symbols=['GC=F','CL=F','DX-Y.NYB','%5ETNX'];
+// Phiên giao dịch theo giờ New York: mở 18:00 hôm trước, đóng 17:00. Chỉ giữ nến ngày của phiên đã đóng cửa.
+const clock=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+function session(t,open){
+ const p=Object.fromEntries(clock.formatToParts(t).map(x=>[x.type,x.value])),day=Date.UTC(p.year,p.month-1,p.day)/1000;
+ return +p.hour>=open?day+86400:day
+}
+const running=session(now,17);
 async function prices(s,range,interval){
  let o;
  for(const host of ['query1','query2']){
@@ -23,10 +30,8 @@ async function prices(s,range,interval){
  }
  const p=o.indicators.quote[0], map=new Map();
  o.timestamp.forEach((t,i)=>{
- const values=['open','high','low','close'].map(k=>p[k][i]);
- if(!values.every(v=>Number.isFinite(v)&&v>0))return;
- let unit=interval==='5m'?300:interval==='1h'?3600:86400;
- let time=Math.floor(t/unit)*unit;
+ const values=['open','high','low','close'].map(k=>p[k][i]),time=session(t*1000,18);
+ if(time>=running||!values.every(v=>Number.isFinite(v)&&v>0))return;
  let row=[time,...values.map(x=>+x.toFixed(4))],old=map.get(time);
  if(old)row=[time,old[1],Math.max(old[2],row[2]),Math.min(old[3],row[3]),row[4]];
  map.set(time,row)
@@ -34,12 +39,8 @@ async function prices(s,range,interval){
  if(map.size<10)throw Error('short series');
  return [...map.values()]
 }
-for(const [kind,range,interval] of [['m','5d','5m'],['h','1mo','1h'],['d','5y','1d']]){
- // Tải lại khi sang ngày UTC mới để chốt giá phiên vừa xong.
- if(kind==='d'&&m.daily&&now-m.daily<6*3600000&&Math.floor(now/864e5)===Math.floor(m.daily/864e5))continue;
- await Promise.all(symbols.map((s,i)=>refresh(kind+i,()=>prices(s,range,interval))));
- if(kind==='d')m.daily=now;
-}
+for(const k of Object.keys(m))if(/^[mh]\d$|^(daily|info)$/.test(k))delete m[k];
+await Promise.all(symbols.map((s,i)=>refresh('d'+i,async()=>(await prices(s,'5y','1d')).map(r=>r.map(x=>+x.toFixed(3))))));
 await refresh('news',async()=>{
  const feeds=await Promise.allSettled(['the-gioi','kinh-doanh'].map(x=>read('https://vnexpress.net/rss/'+x+'.rss')));
  let items=[];
@@ -51,14 +52,11 @@ await refresh('news',async()=>{
  }
  return items.sort((a,b)=>b.t-a.t).slice(0,8)
 });
-if(!m.info||!m.fedOdds||!m.cot||now-m.info>1800000){
- await refresh('events',async()=>JSON.parse(await read('https://nfs.faireconomy.media/ff_calendar_thisweek.json')).filter(e=>e.country==='USD'&&e.impact==='High').map(e=>[Date.parse(e.date),e.title,e.forecast,e.previous]));
- const closes=async s=>(await prices(s,'5y','1d')).map(r=>[new Date(r[0]*1000).toISOString().slice(0,10),r[4]]);
- await Promise.all([refresh('silver',()=>closes('SI=F')),refresh('vix',()=>closes('%5EVIX')),refresh('cot',()=>goldCot(read))]);
- try{m.fedOdds=await fedOdds(m.schedule.fed,prices,now,m.fedOdds)??m.fedOdds;console.log('fed',m.fedOdds?.meeting,m.fedOdds?.rows.at(-1))}
- catch(e){m.errors.push('FedWatch');console.warn('fed',e.message)}
- m.info=now;
-}
+await refresh('events',async()=>JSON.parse(await read('https://nfs.faireconomy.media/ff_calendar_thisweek.json')).filter(e=>e.country==='USD'&&e.impact==='High').map(e=>[Date.parse(e.date),e.title,e.forecast,e.previous]));
+const closes=async s=>(await prices(s,'5y','1d')).map(r=>[new Date(r[0]*1000).toISOString().slice(0,10),r[4]]);
+await Promise.all([refresh('silver',()=>closes('SI=F')),refresh('vix',()=>closes('%5EVIX')),refresh('cot',()=>goldCot(read))]);
+try{m.fedOdds=await fedOdds(m.schedule.fed,prices,now,m.fedOdds)??m.fedOdds;console.log('fed',m.fedOdds?.meeting,m.fedOdds?.rows.at(-1))}
+catch(e){m.errors.push('FedWatch');console.warn('fed',e.message)}
 fs.writeFileSync(file,JSON.stringify(m));
 if(now-Date.parse(JSON.parse(fs.readFileSync(dir+'data.js','utf8').slice(10)).checked)>21600000){
  try{execFileSync(process.execPath,['macro.mjs'],{stdio:'inherit',timeout:95000})}catch{console.warn('Check macro data dates')}
@@ -114,9 +112,9 @@ if(!db.pboc||!db.pbocCheck||dayVN(now)!==dayVN(db.pbocCheck)){
  db.pbocCheck=now;console.log('pboc',Object.entries(db.pboc||{}).at(-1));
  fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))
 }
-// Nhật ký nhãn: mỗi phiên một dòng, lượt cuối trong ngày được giữ lại. Dùng cho bảng độ tin cậy.
-if(m.m0?.length){
- const day=new Date(m.m0.at(-1)[0]*1000).toISOString().slice(0,10),sides=globalThis.rules.sides(m,db);
+// Nhật ký nhãn: mỗi phiên một dòng, lượt sau ghi đè lượt trước. Dùng cho bảng độ tin cậy.
+if(m.d0?.length){
+ const day=new Date(m.d0.at(-1)[0]*1000).toISOString().slice(0,10),sides=globalThis.rules.sides(m,db);
  if(JSON.stringify(db.log?.[day])!==JSON.stringify(sides)){(db.log??={})[day]=sides;fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))}
  console.log('log',day,JSON.stringify(sides))
 }

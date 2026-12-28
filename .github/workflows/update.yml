@@ -4,7 +4,9 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '3-59/5 * * * *'
+    # 06:17 giờ Việt Nam, sau khi phiên New York đóng cửa. Lượt 07:47 dự phòng.
+    - cron: '17 23 * * *'
+    - cron: '47 0 * * *'
 permissions:
   contents: write
   pages: write
@@ -23,16 +25,13 @@ jobs:
       - name: Refresh market series
         run: |
           node update.mjs
-          node -e "const m=require('./docs/market.json'); if(!m.h0?.length)process.exit(1); if(m.errors.length)console.log('::warning::Check '+m.errors.join(', '))"
+          node -e "const m=require('./docs/market.json'); if(!m.d0?.length)process.exit(1); if(m.errors.length)console.log('::warning::Check '+m.errors.join(', '))"
       - name: Save dashboard
         run: |
           test -s docs/data.js
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if [ "$(node -p 'require("./docs/market.json").checked - require("./docs/market.json").info')" = 0 ]; then
-            git add docs/market.json
-          fi
-          git add docs/data.js docs/rules.js docs/overview.js docs/overview.css docs/index.html
+          git add docs/market.json docs/data.js docs/rules.js docs/overview.js docs/overview.css docs/index.html
           git diff --cached --quiet || (git commit -m 'Refresh market series' && git push)
       - uses: actions/upload-pages-artifact@v5
         with:
