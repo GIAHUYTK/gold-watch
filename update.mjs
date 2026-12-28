@@ -62,3 +62,43 @@ if(now-Date.parse(JSON.parse(fs.readFileSync(dir+'data.js','utf8').slice(10)).ch
  try{execFileSync(process.execPath,['macro.mjs'],{stdio:'inherit',timeout:95000})}catch{console.warn('Check macro data dates')}
 }
 for(const name of ['overview.js','overview.css','index.html'])if(fs.existsSync(name))fs.copyFileSync(name,dir+name);
+const dbFile=dir+'data.js',db=JSON.parse(fs.readFileSync(dbFile,'utf8').slice(10));
+const dayVN=t=>new Date(t+25200000).toISOString().slice(0,10);
+if(!db.flowCheck||dayVN(now)!==dayVN(db.flowCheck)){
+ const wgc='https://www.gold.org/goldhub/',months='january february march april may june july august september october november december'.split(' ');
+ const text=async p=>(await read(wgc+p)).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+ const store=(key,d,x,p)=>{
+ if(!Number.isFinite(x)||Math.abs(x)>800||d>dayVN(now))return;
+ const obj=db[key]??={};obj[d]=[x,wgc+p]
+ };
+ const iso=(y,m)=>new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);
+ const stamp=new Date(now),yr=stamp.getUTCFullYear(),mo=stamp.getUTCMonth();
+ const etf=async n=>{
+ const d=iso(yr,mo-n),p='research/gold-etfs-holdings-and-flows/'+d.slice(0,7).replace('-','/');
+ const s=await text(p);
+ const match=s.match(/holdings (rose|grew|climbed|increased|expanded|declined|fell|dropped|decreased|slid|were down|were up|shrank|contracted|by) (?:by )?(\d+(?:\.\d+)?)t to (?:a record (?:high of )?)?[\d,]+t/i);
+ if(!match)return false;
+ const negative=/declined|fell|dropped|decreased|slid|down|shrank|contracted/i.test(match[1]);
+ if(match[1]==='by'&&!/lifted global holdings by/.test(s))return false;
+ store('fundFlow',iso(yr,mo-n-1),+match[2]*(negative?-1:1),p);return true
+ };
+ const bank=async p=>{
+ const s=await text(p),[,y,m]=p.match(/(\d{4})\/(\d\d)\//);
+ const d=iso(+y,+m-3),month=months[+d.slice(5,7)-1];
+ const desc=s.split('"description": "').find(x=>x.slice(0,380).toLowerCase().includes(month))?.split('"')[0]?.slice(0,380);
+ if(!desc)return false;
+ const hit=desc.match(/(?:^|\s)(\d+(?:\.\d+)?)t\b/i);
+ if(!hit)return false;
+ const context=desc.slice(0,hit.index+30);
+ if(!/central banks?|gold buying|gold purchases/i.test(context)||!/bought|buying|net purchases|net sales|net selling/i.test(context))return false;
+ store('bankFlow',d,+hit[1]*(/net sales|net selling/i.test(context)?-1:1),p);return true
+ };
+ const check=async tasks=>(await Promise.allSettled(tasks)).some(x=>x.value===true);
+ let links=[];
+ try{links=[...new Set([...(await read(wgc+'gold-focus')).matchAll(/href="\/goldhub\/(gold-focus\/\d{4}\/\d\d\/central-bank[^"?]+)/g)].map(a=>a[1]))].slice(0,4)}catch{}
+ if(!db.bankFlow)links.push('gold-focus/2026/10/central-bank-gold-statistics-central-banks-continue-summer-spree-august','gold-focus/2026/11/central-bank-gold-statistics-september-2026','gold-focus/2026/12/central-bank-gold-buying-marches-october');
+ const [fundOK,bankOK]=await Promise.all([check((db.fundFlow?[0,1]:[0,1,2,3]).map(etf)),check([...new Set(links)].map(bank))]);
+ db.flowCheck=now;db.flowStatus={fundFlow:fundOK,bankFlow:bankOK};
+ console.log(db.fundFlow,db.bankFlow);
+ fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))
+}
