@@ -32,7 +32,7 @@ jobs:
           if [ "$(node -p 'require("./docs/market.json").checked - require("./docs/market.json").info')" = 0 ]; then
             git add docs/market.json
           fi
-          git add docs/data.js docs/overview.js docs/overview.css docs/index.html
+          git add docs/data.js docs/rules.js docs/overview.js docs/overview.css docs/index.html
           git diff --cached --quiet || (git commit -m 'Refresh market series' && git push)
       - uses: actions/upload-pages-artifact@v5
         with:

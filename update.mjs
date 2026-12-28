@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import './rules.js';
 import {classify} from './news.mjs';
 import {fedOdds,chinaGold,parseEtf,etfChange,parseBank,goldCot} from './extra.mjs';
 const now=Date.now(), dir='docs/',file=dir+'market.json';
@@ -62,7 +63,7 @@ fs.writeFileSync(file,JSON.stringify(m));
 if(now-Date.parse(JSON.parse(fs.readFileSync(dir+'data.js','utf8').slice(10)).checked)>21600000){
  try{execFileSync(process.execPath,['macro.mjs'],{stdio:'inherit',timeout:95000})}catch{console.warn('Check macro data dates')}
 }
-for(const name of ['overview.js','overview.css','index.html'])if(fs.existsSync(name))fs.copyFileSync(name,dir+name);
+for(const name of ['rules.js','overview.js','overview.css','index.html'])if(fs.existsSync(name))fs.copyFileSync(name,dir+name);
 const dbFile=dir+'data.js',db=JSON.parse(fs.readFileSync(dbFile,'utf8').slice(10));
 const dayVN=t=>new Date(t+25200000).toISOString().slice(0,10);
 if(!db.flowCheck||dayVN(now)!==dayVN(db.flowCheck)){
@@ -112,4 +113,10 @@ if(!db.pboc||!db.pbocCheck||dayVN(now)!==dayVN(db.pbocCheck)){
  catch(e){db.pbocOK=false;console.log('::warning::PBoC '+e.message)}
  db.pbocCheck=now;console.log('pboc',Object.entries(db.pboc||{}).at(-1));
  fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))
+}
+// Nhật ký nhãn: mỗi phiên một dòng, lượt cuối trong ngày được giữ lại. Dùng cho bảng độ tin cậy.
+if(m.m0?.length){
+ const day=new Date(m.m0.at(-1)[0]*1000).toISOString().slice(0,10),sides=globalThis.rules.sides(m,db);
+ if(JSON.stringify(db.log?.[day])!==JSON.stringify(sides)){(db.log??={})[day]=sides;fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))}
+ console.log('log',day,JSON.stringify(sides))
 }
