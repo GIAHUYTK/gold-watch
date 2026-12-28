@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {classify} from './news.mjs';
+import {fedOdds,chinaGold} from './extra.mjs';
 const now=Date.now(), dir='docs/',file=dir+'market.json';
 const m=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{};
-m.errors=[];m.checked=now;
+m.errors=[];m.checked=now;m.schedule=JSON.parse(fs.readFileSync('schedule.json'));
 async function read(url){
  const r=await fetch(url,{signal:AbortSignal.timeout(14000),headers:{'User-Agent':'Mozilla/5.0'}});
  if(!r.ok)throw Error(r.status+' '+url);
@@ -36,27 +38,21 @@ for(const [kind,range,interval] of [['m','5d','5m'],['h','1mo','1h'],['d','5y','
  await Promise.all(symbols.map((s,i)=>refresh(kind+i,()=>prices(s,range,interval))));
  if(kind==='d')m.daily=now;
 }
-if(!m.info||now-m.info>1800000){
- await refresh('news',async()=>{
+await refresh('news',async()=>{
  const feeds=await Promise.allSettled(['the-gioi','kinh-doanh'].map(x=>read('https://vnexpress.net/rss/'+x+'.rss')));
  let items=[];
  for(const feed of feeds)for(const item of (feed.value||'').split('<item>').slice(1)){
  const tag=k=>item.split('<'+k+'>')[1]?.split('</'+k+'>')[0]?.replace(/<!\[CDATA\[|\]\]>/g,'').replaceAll('&amp;','&').trim()||'';
  const title=tag('title'),url=tag('link'),t=Date.parse(tag('pubDate'));
- // Tin lãi suất, lạm phát trong nước không tác động trực tiếp lên USD và vàng thế giới.
- const foreign=/\bFed\b|FOMC|(?<!thẩm )Mỹ(?! phẩm| thuật| Đình| Tho)|Trump|\bECB\b|châu Âu|\bBoJ\b|Nhật Bản|\bBoE\b|Trung Quốc|toàn cầu|thế giới/;
- const rule=[
- [/lãi suất|\bFed\b|lạm phát|CPI|thất nghiệp|bảng lương|nới lỏng tiền tệ/i,'USD · Vàng · Trái phiếu','Kỳ vọng lãi suất thay đổi có thể tác động lên USD và lợi suất thực.'],
- [/OPEC|Hormuz|phong tỏa|nguồn cung dầu|cắt giảm sản lượng|cấm vận dầu|giá dầu/i,'WTI · Lạm phát','Gián đoạn nguồn cung có thể đẩy giá dầu và chi phí vận tải lên.'],
- [/thuế quan|áp thuế|chiến tranh thương mại|cấm xuất khẩu|hạn chế xuất khẩu|kiểm soát xuất khẩu|cấm bán chip/i,'USD · Vàng','Căng thẳng thương mại có thể làm tăng nhu cầu trú ẩn.'],
- [/ngừng bắn|không kích|tấn công.*(Iran|Nga|Ukraine|Israel)|eo biển Đài Loan|trừng phạt|đàm phán.*(Iran|Ukraine)/i,'Vàng · WTI','Leo thang có thể hỗ trợ tài sản trú ẩn. Hạ nhiệt có thể đảo chiều tác động.'],
- [/dự trữ vàng|nhập khẩu vàng|quản lý.*vàng|ngân hàng.*phá sản|khủng hoảng tài chính/i,'Vàng · USD','Theo dõi thay đổi cung cầu và thanh khoản.']
- ].find((r,i)=>r[0].test(title)&&(i>0||foreign.test(title)));
- if(rule&&/^https:\/\/vnexpress\.net\//.test(url)&&t<=now&&t>now-4*864e5&&!items.some(i=>i.url===url))items.push({title,url,t,assets:rule[1],note:rule[2]})
+ const effect=classify(title);
+ if(effect&&/^https:\/\/vnexpress\.net\//.test(url)&&t<=now&&t>now-4*864e5&&!items.some(i=>i.url===url))items.push({title,url,t,...effect})
  }
- return items.sort((a,b)=>b.t-a.t).slice(0,6)
- });
+ return items.sort((a,b)=>b.t-a.t).slice(0,8)
+});
+if(!m.info||!m.fedOdds||now-m.info>1800000){
  await refresh('events',async()=>JSON.parse(await read('https://nfs.faireconomy.media/ff_calendar_thisweek.json')).filter(e=>e.country==='USD'&&e.impact==='High').map(e=>[Date.parse(e.date),e.title,e.forecast,e.previous]));
+ try{m.fedOdds=await fedOdds(m.schedule.fed,prices,now,m.fedOdds)??m.fedOdds;console.log('fed',m.fedOdds?.meeting,m.fedOdds?.rows.at(-1))}
+ catch(e){m.errors.push('FedWatch');console.warn('fed',e.message)}
  m.info=now;
 }
 fs.writeFileSync(file,JSON.stringify(m));
@@ -102,5 +98,16 @@ if(!db.flowCheck||dayVN(now)!==dayVN(db.flowCheck)){
  const [fundOK,bankOK]=await Promise.all([check((db.fundFlow?[0,1]:[0,1,2,3]).map(etf)),check([...new Set(links)].map(bank))]);
  db.flowCheck=now;db.flowStatus={fundFlow:fundOK,bankFlow:bankOK};
  console.log(db.fundFlow,db.bankFlow);
+ fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))
+}
+if(!db.pboc||!db.pbocCheck||dayVN(now)!==dayVN(db.pbocCheck)){
+ const get=async url=>{
+ const r=await fetch(url,{signal:AbortSignal.timeout(20000),headers:{'User-Agent':'Mozilla/5.0'}});
+ if(!r.ok)throw Error(r.status+' '+url);
+ return Buffer.from(await r.arrayBuffer())
+ };
+ try{db.pboc=await chinaGold(get,db.pboc,now);db.pbocOK=true}
+ catch(e){db.pbocOK=false;console.log('::warning::PBoC '+e.message)}
+ db.pbocCheck=now;console.log('pboc',Object.entries(db.pboc||{}).at(-1));
  fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db))
 }
