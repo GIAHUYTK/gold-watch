@@ -1,6 +1,6 @@
 # Kim chỉ nam — Vàng & kinh tế vĩ mô
 
-Xem trang qua GitHub Pages. Để xem tại máy, chạy `python3 -m http.server -d docs` rồi mở http://localhost:8000. Mở trực tiếp docs/index.html sẽ thiếu bảng giá, biểu đồ chính, tương quan, tin và lịch vì trình duyệt chặn tải market.json. Không cần cài thư viện.
+Xem trang qua GitHub Pages. Để xem tại máy, chạy `python3 -m http.server -d docs` rồi mở http://localhost:8000. Mở trực tiếp docs/index.html sẽ thiếu bảng giá, biểu đồ chính, tin và lịch vì trình duyệt chặn tải market.json. Không cần cài thư viện.
 
 Khi sửa giao diện, sửa index.html, overview.js, overview.css ở thư mục gốc. update.mjs chép đè các file này vào docs.
 
@@ -34,9 +34,10 @@ git push -u origin main
 - Vàng của Trung Quốc lấy từ bảng Official Reserve Assets của SAFE, đơn vị vạn ounce đổi ra tấn. Lượng mua là chênh lệch giữa hai tháng liền nhau. Tháng thiếu trong bảng nguồn được bỏ qua.
 - ETF và ngân hàng trung ương theo tháng đọc từ bài báo cáo tháng của WGC. Khi bài ETF không ghi rõ mức thay đổi trong tháng, lấy chênh lệch tổng nắm giữ hai tháng liền nhau, có thể lệch 1 đến 2 tấn do WGC điều chỉnh số cũ.
 - Ngưỡng trung tính của từng yếu tố nằm trong biến `quiet` ở overview.js. Ô tổng hợp đếm các nhãn, không tính trọng số. PBoC không được đếm vì đã nằm trong số ngân hàng trung ương.
-- Dòng Tạm tính trong bảng biến động là phiên đang chạy, không dùng để tính tương quan.
+- Mỗi dòng trong phần Vĩ mô bấm được để xem biểu đồ lớn, giải thích và liên kết nguồn.
+- Nút Hỏi AI ghép vai trò chuyên gia, số liệu đang hiển thị và câu hỏi thành một đoạn văn bản, chép vào bộ nhớ tạm rồi mở claude.ai để người dùng tự dán. Trang không gọi API, không cần khóa và không tự gửi gì. Sửa nội dung trong hàm `prompt` ở overview.js.
 - Sticker Vàng và USD ở phần tin được xếp bằng từ khóa trong tiêu đề (news.mjs), chỉ để tham khảo. Tin không rõ chiều ghi 2 chiều.
-- Nút Dữ liệu thủ công cho phép nhập đồng thuận CPI, NFP. Mỗi dòng dùng dấu phẩy phân cách, dấu chấm thập phân. Ví dụ minh họa cú pháp, không phải số liệu thị trường:
+- Nút Dữ liệu thủ công ở cuối trang cho phép nhập đồng thuận CPI, NFP. Mỗi dòng dùng dấu phẩy phân cách, dấu chấm thập phân. Ví dụ minh họa cú pháp, không phải số liệu thị trường:
 
 ~~~text
 cpi,2026-11-01,3.5
