@@ -1,45 +1,64 @@
 import fs from 'node:fs';
-const path='docs/data.js', db=fs.existsSync(path)?JSON.parse(fs.readFileSync(path,'utf8').slice(10)):{};
-const today=new Date().toISOString().slice(0,10), errors=[];
-async function get(url){
- const r=await fetch(url,{signal:AbortSignal.timeout(30000),headers:{'User-Agent':'Mozilla/5.0'}});
+import {execFileSync} from 'node:child_process';
+const now=Date.now(), dir='docs/',file=dir+'market.json';
+const m=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{};
+m.errors=[];m.checked=now;
+async function read(url){
+ const r=await fetch(url,{signal:AbortSignal.timeout(14000),headers:{'User-Agent':'Mozilla/5.0'}});
  if(!r.ok)throw Error(r.status+' '+url);
  return r.text()
 }
-async function run(key,fn){
- try{
- let a=(await fn()).filter(([d,x])=>/^\d{4}-\d\d-\d\d$/.test(d)&&d<=today&&d>='2016'&&Number.isFinite(x));
- if(a.length<3)throw Error('Insufficient data');
- db[key]=Object.entries({...Object.fromEntries(db[key]||[]),...Object.fromEntries(a)}).sort(([a],[b])=>a.localeCompare(b));
- console.log(key,db[key].length,db[key].at(-1))
- }catch(e){errors.push(key);console.error(key,e.message)}
+async function refresh(k,load){
+ try{const data=await load();if(!data.length)throw Error('empty');m[k]=data;console.log(k,data.length,data.at(-1))}
+ catch(e){m.errors.push(k);console.warn(k,e.message)}
 }
-await Promise.all(Object.entries({gold:'GC=F',oil:'CL=F',dxy:'DX-Y.NYB'}).map(([key,s])=>run(key,async()=>{
- const o=JSON.parse(await get('https://query1.finance.yahoo.com/v8/finance/chart/'+s+'?range=5y&interval=1d')).chart.result[0];
- return o.timestamp.map((t,i)=>[new Date(t*1000).toISOString().slice(0,10),o.indicators.quote[0].close[i]])
-})));
-await Promise.all(Object.entries({real:'DFII10',cpi:'CPIAUCNS',jobs:'PAYEMS',un:'UNRATE'}).map(([key,id])=>run(key,async()=>{
- const a=(await get('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id)).trim().split(/\r?\n/).slice(1).map(l=>l.split(',')).filter(r=>r[1]?.trim()&&isFinite(+r[1])).map(([d,x])=>[d,+x]);
- const prev=new Map(a);return a.map(([d,x],i)=>[d,key==='cpi'?Math.round((x/prev.get((Number(d.slice(0,4))-1)+d.slice(4))-1)*1000)/10:key==='jobs'?x-prev.get(new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7)-2,1)).toISOString().slice(0,10)):x])
-})));
-let q=Math.floor(new Date().getUTCMonth()/3)+new Date().getUTCFullYear()*4, found=false;
-for(let n=1;n<=3&&!found;n++){
- let j=q-n;
- try{
- const s=(await get('https://www.gold.org/goldhub/research/gold-demand-trends/gold-demand-trends-q'+(j%4+1)+'-'+Math.floor(j/4))).replace(/<[^>]*>/g,' ').replace(/&nbsp;|,/g,'').replace(/\s+/g,' ');
- const h=[...s.matchAll(/Q([1-4])['’](\d\d)/g)].map(m=>[2000+Number(m[2]),m[1]*3]);
- const idx=h.findIndex(([y,m],i)=>i>=4&&y*4+m/3-1===j&&h.slice(i-4,i+1).every(([a,b],k)=>a*4+b/3-1===j-4+k));
- if(idx<0)continue;
- for(const [key,re] of [['etf',/ETFs and Similar Products /i],['cb',/Central Bank[s]? and Other Institutions /i]]){
- const vals=s.split(re)[1].split(' ').slice(0,5).map(Number);
- if(!vals.every(Number.isFinite))throw Error('table');
- await run(key,()=>h.slice(idx-4,idx+1).map(([y,m],i)=>[new Date(Date.UTC(y,m,0)).toISOString().slice(0,10),vals[i]]))
+const symbols=['GC=F','CL=F','DX-Y.NYB','%5ETNX'];
+async function prices(s,range,interval){
+ let o;
+ for(const host of ['query1','query2']){
+ try{o=JSON.parse(await read('https://'+host+'.finance.yahoo.com/v8/finance/chart/'+s+'?range='+range+'&interval='+interval)).chart.result[0];if(o?.timestamp)break}catch{}
  }
- found=true
- }catch(e){console.log(e.message)}
+ const p=o.indicators.quote[0], map=new Map();
+ o.timestamp.forEach((t,i)=>{
+ const values=['open','high','low','close'].map(k=>p[k][i]);
+ if(!values.every(v=>Number.isFinite(v)&&v>0))return;
+ let unit=interval==='5m'?300:interval==='1h'?3600:86400;
+ let time=Math.floor(t/unit)*unit;
+ let row=[time,...values.map(x=>+x.toFixed(4))],old=map.get(time);
+ if(old)row=[time,old[1],Math.max(old[2],row[2]),Math.min(old[3],row[3]),row[4]];
+ map.set(time,row)
+ });
+ if(map.size<10)throw Error('short series');
+ return [...map.values()]
 }
-if(!found)errors.push('WGC');
-db.errors=errors;db.checked=new Date().toISOString();
-fs.writeFileSync(path,'window.DB='+JSON.stringify(db));
-if(errors.length)process.exitCode=1;
-
+for(const [kind,range,interval] of [['m','5d','5m'],['h','1mo','1h'],['d','5y','1d']]){
+ if(kind==='d'&&m.daily&&now-m.daily<6*3600000)continue;
+ await Promise.all(symbols.map((s,i)=>refresh(kind+i,()=>prices(s,range,interval))));
+ if(kind==='d')m.daily=now;
+}
+if(!m.info||now-m.info>1800000){
+ await refresh('news',async()=>{
+ const feeds=await Promise.allSettled(['the-gioi','kinh-doanh'].map(x=>read('https://vnexpress.net/rss/'+x+'.rss')));
+ let items=[];
+ for(const feed of feeds)for(const item of (feed.value||'').split('<item>').slice(1)){
+ const tag=k=>item.split('<'+k+'>')[1]?.split('</'+k+'>')[0]?.replace(/<!\[CDATA\[|\]\]>/g,'').replaceAll('&amp;','&').trim()||'';
+ const title=tag('title'),url=tag('link'),t=Date.parse(tag('pubDate'));
+ const rule=[
+ [/lãi suất|\bFed\b|lạm phát|CPI|thất nghiệp|bảng lương|nới lỏng tiền tệ/i,'USD · Vàng · Trái phiếu','Kỳ vọng lãi suất thay đổi có thể tác động lên USD và lợi suất thực.'],
+ [/OPEC|Hormuz|phong tỏa|nguồn cung dầu|cắt giảm sản lượng|cấm vận dầu|giá dầu/i,'WTI · Lạm phát','Gián đoạn nguồn cung có thể đẩy giá dầu và chi phí vận tải lên.'],
+ [/thuế quan|áp thuế|chiến tranh thương mại|cấm xuất khẩu|hạn chế xuất khẩu|kiểm soát xuất khẩu|cấm bán chip/i,'USD · Vàng','Căng thẳng thương mại có thể làm tăng nhu cầu trú ẩn.'],
+ [/ngừng bắn|không kích|tấn công.*(Iran|Nga|Ukraine|Israel)|eo biển Đài Loan|trừng phạt|đàm phán.*(Iran|Ukraine)/i,'Vàng · WTI','Leo thang có thể hỗ trợ tài sản trú ẩn. Hạ nhiệt có thể đảo chiều tác động.'],
+ [/dự trữ vàng|nhập khẩu vàng|quản lý.*vàng|ngân hàng.*phá sản|khủng hoảng tài chính/i,'Vàng · USD','Theo dõi thay đổi cung cầu và thanh khoản.']
+ ].find(r=>r[0].test(title));
+ if(rule&&/^https:\/\/vnexpress\.net\//.test(url)&&t<=now&&t>now-4*864e5&&!items.some(i=>i.url===url))items.push({title,url,t,assets:rule[1],note:rule[2]})
+ }
+ return items.sort((a,b)=>b.t-a.t).slice(0,6)
+ });
+ await refresh('events',async()=>JSON.parse(await read('https://nfs.faireconomy.media/ff_calendar_thisweek.json')).filter(e=>e.country==='USD'&&e.impact==='High').map(e=>[Date.parse(e.date),e.title,e.forecast,e.previous]));
+ m.info=now;
+}
+fs.writeFileSync(file,JSON.stringify(m));
+if(now-Date.parse(JSON.parse(fs.readFileSync(dir+'data.js','utf8').slice(10)).checked)>21600000){
+ try{execFileSync(process.execPath,['macro.mjs'],{stdio:'inherit',timeout:95000})}catch{console.warn('Check macro data dates')}
+}
+for(const name of ['overview.js','overview.css','index.html'])if(fs.existsSync(name))fs.copyFileSync(name,dir+name);
