@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '23 */6 * * *'
+    - cron: '*/5 * * * *'
 permissions:
   contents: write
   pages: write
@@ -16,25 +16,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Extract dashboard on first run
-        run: |
-          if [ ! -f update.mjs ]; then
-            unzip gold-watch.zip 'docs/*' update.mjs README.md
-          fi
       - name: Refresh market series
-        run: node update.mjs || echo '::warning::Some sources unavailable. Check last observation dates.'
+        run: |
+          node update.mjs
+          node -e "const m=require('./docs/market.json'); if(!m.h0?.length)process.exit(1); if(m.errors.length)console.log('::warning::Check '+m.errors.join(', '))"
       - name: Save dashboard
         run: |
           test -s docs/data.js
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs update.mjs README.md
+          if [ "$(node -p 'require("./docs/market.json").checked - require("./docs/market.json").info')" = 0 ]; then
+            git add docs/market.json
+          fi
+          git add docs/data.js docs/overview.js docs/overview.css docs/index.html
           git diff --cached --quiet || (git commit -m 'Refresh market series' && git push)
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
-      - uses: actions/deploy-pages@v4
+          retention-days: 1
+      - uses: actions/deploy-pages@v5
