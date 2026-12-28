@@ -227,29 +227,16 @@ function hover(e){
  return '<div style="color:'+colors[i]+'">'+names[i]+' &nbsp; '+(r?val(r[3],i)+' · '+sign(pct(i,r[3]))+'%':'—')+'</div>'+(!i&&r?'Mở '+num(r[0])+' · Cao '+num(r[1])+'<br>Thấp '+num(r[2])+' · Đóng '+num(r[3]):'')
  }).join('');tip.hidden=false;tip.style.left=(X(j)>w/2?4:Math.max(0,w-tip.offsetWidth-5))+'px'
 }
-// Ngày chính thức nằm trong schedule.json, giờ New York.
-const official=[['jobs','Việc làm Mỹ · Nonfarm','08:30',/non-?farm|unemployment rate|hourly earnings/i],['cpi','Lạm phát CPI Mỹ','08:30',/\bCPI\b/i],['fed','Quyết định lãi suất Fed','14:00',/federal funds|FOMC (statement|press|economic)/i]];
-function newYork(day,time){
- const guess=Date.parse(day+'T'+time+'Z'),hour=+new Date(guess+5*36e5).toLocaleString('en-US',{timeZone:'America/New_York',hour:'2-digit',hourCycle:'h23'});
- return guess+(hour===+time.slice(0,2)?5:4)*36e5
-}
 let agenda=[];
 const left=t=>{const m=Math.ceil((t-Date.now())/60000);return 'còn '+(m>=1440?Math.floor(m/1440)+' ngày':Math.floor(m/60)+' giờ '+m%60+' phút')};
 function events(){
- const now=Date.now(),feed=data.events||[];
- // Sự kiện cùng loại trong lịch tuần tự động được ưu tiên để không hiện trùng.
- const planned=official.flatMap(([key,title,time,re])=>(data.schedule?.[key]||[]).map(d=>[newYork(d,time),title]).filter(([t])=>!feed.some(e=>re.test(e[1])&&Math.abs(e[0]-t)<7*864e5)));
- const dates=[...feed,...planned].filter(([t])=>t>now).sort((a,b)=>a[0]-b[0]);
- agenda=dates.slice(0,6).map(([t,title,...r])=>[t,title.replace('FOMC Meeting Minutes','Biên bản họp FOMC'),...r]);
+ agenda=rules.calendar(data,Date.now());
  $('events').innerHTML=agenda.slice(0,4).map(([t,title,f,p])=>{return '<div class="entry"><em>'+safe(title)+'</em><small>'+vn(t)+' · '+left(t).replace('c','C')+'</small>'+(f||p?'<p>Dự báo '+safe(f||'—')+' · Trước '+safe(p||'—')+'</p>':'')+'</div>'}).join('')||'<p>Chưa có sự kiện mới trong lịch đã tải.</p>';
  summary()
 }
 // Ô nhận định và vùng giá: ghép câu theo quy tắc cố định từ các nhãn và giá mới nhất.
 const tally=v=>signals.filter(x=>x[1]===v).length;
-function verdict(){
- const up=tally(1),down=tally(-1);
- return 'Vàng '+({'Tăng':'trong xu hướng tăng','Giảm':'trong xu hướng giảm'}[trend]||'chưa rõ xu hướng')+', '+(up>down?'nhiều yếu tố có lợi hơn':up<down?'nhiều yếu tố bất lợi hơn':'các yếu tố đang cân bằng')+' ('+up+' có lợi, '+down+' bất lợi)'
-}
+const verdict=()=>rules.verdict({'Tăng':1,'Giảm':-1}[trend],tally(1),tally(-1));
 const whole=x=>num(x,0),pct1=x=>(x>0?'+':'')+num(x,1)+'%';
 summary=()=>{
  const lv=data&&rules.levels(data),[,change]=data?latestPrice(0):[],next=agenda[0],fed=info.fed?.odds,out=[];

@@ -50,6 +50,17 @@ CPI và jobs là tháng thống kê và dự báo trước công bố. Thẻ ch�
 
 Chạy node update.mjs với Node.js 22 trở lên để tải lại tại máy. Không cần API key. Trang tĩnh cần tải lại để xem bản mới.
 
+## Tin tóm tắt qua Telegram
+
+notify.mjs gửi một tin sau mỗi phiên: giá đóng cửa, nhận định, vùng giá gần nhất, ADR, tin và lịch sắp tới. Lượt đưa code lên không gửi. Bấm Run workflow thì luôn gửi, dùng để thử.
+
+1. Trong Telegram, nhắn @BotFather, gửi /newbot và làm theo để lấy token.
+2. Trên GitHub: Settings → Secrets and variables → Actions → New repository secret, tên TELEGRAM_TOKEN, dán token. Không ghi token vào code vì kho công khai.
+3. Nhắn cho bot một tin bất kỳ, rồi Actions → Market data → Run workflow. Bot trả lời mã chat của bạn.
+4. Tạo secret thứ hai tên TELEGRAM_CHAT với mã chat đó, rồi Run workflow lần nữa để nhận tin đầu tiên.
+
+Xóa hai secret này để ngừng gửi.
+
 ## Lịch kinh tế
 
 Lịch tuần lấy tự động từ Forex Factory. Ngày công bố việc làm, CPI và quyết định của Fed nằm trong schedule.json (giờ New York), cũng dùng để tính xác suất Fed. Mỗi cuối năm cần thêm ngày của năm sau từ [BLS](https://www.bls.gov/schedule/) và [Fed](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm).

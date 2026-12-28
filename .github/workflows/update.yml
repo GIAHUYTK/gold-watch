@@ -26,6 +26,13 @@ jobs:
         run: |
           node update.mjs
           node -e "const m=require('./docs/market.json'); if(!m.d0?.length)process.exit(1); if(m.errors.length)console.log('::warning::Check '+m.errors.join(', '))"
+      - name: Send Telegram summary
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+        run: node notify.mjs
       - name: Save dashboard
         run: |
           test -s docs/data.js

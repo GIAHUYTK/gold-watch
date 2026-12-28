@@ -1,4 +1,4 @@
-// Quy tắc xếp nhãn, dùng chung cho trang (overview.js) và lượt cập nhật (update.mjs).
+// Quy tắc xếp nhãn, dùng chung cho trang (overview.js), lượt cập nhật (update.mjs) và tin nhắn (notify.mjs).
 (()=>{
 const DAY=864e5,iso=t=>new Date(t*1000).toISOString().slice(0,10);
 // Thay đổi nhỏ hơn mức này coi là trung tính (cùng đơn vị với từng thẻ).
@@ -48,5 +48,19 @@ function trust(m,db,ahead=5){
  return {k,good,bad,ok:good.n>=need&&bad.n>=need,logged:['fed','cpi','un','jobs','etf','cb'].includes(k)?Object.values(db.log||{}).filter(x=>x[k]!==undefined).length:null}
  })}
 }
-globalThis.rules={side,average,trend,closes,nets,sides,levels,trust}
+// Ngày chính thức nằm trong schedule.json, giờ New York.
+const official=[['jobs','Việc làm Mỹ · Nonfarm','08:30',/non-?farm|unemployment rate|hourly earnings/i],['cpi','Lạm phát CPI Mỹ','08:30',/\bCPI\b/i],['fed','Quyết định lãi suất Fed','14:00',/federal funds|FOMC (statement|press|economic)/i]];
+function newYork(day,time){
+ const guess=Date.parse(day+'T'+time+'Z'),hour=+new Date(guess+5*36e5).toLocaleString('en-US',{timeZone:'America/New_York',hour:'2-digit',hourCycle:'h23'});
+ return guess+(hour===+time.slice(0,2)?5:4)*36e5
+}
+function calendar(m,now){
+ const feed=m.events||[];
+ // Sự kiện cùng loại trong lịch tuần tự động được ưu tiên để không hiện trùng.
+ const planned=official.flatMap(([key,title,time,re])=>(m.schedule?.[key]||[]).map(d=>[newYork(d,time),title]).filter(([t])=>!feed.some(e=>re.test(e[1])&&Math.abs(e[0]-t)<7*DAY)));
+ return [...feed,...planned].filter(([t])=>t>now).sort((a,b)=>a[0]-b[0]).slice(0,6).map(([t,title,...r])=>[t,title.replace('FOMC Meeting Minutes','Biên bản họp FOMC'),...r])
+}
+// Câu kết luận, dùng cho ô Nhận định và tin Telegram.
+const verdict=(way,up,down)=>'Vàng '+(way>0?'trong xu hướng tăng':way<0?'trong xu hướng giảm':'chưa rõ xu hướng')+', '+(up>down?'nhiều yếu tố có lợi hơn':up<down?'nhiều yếu tố bất lợi hơn':'các yếu tố đang cân bằng')+' ('+up+' có lợi, '+down+' bất lợi)';
+globalThis.rules={side,average,trend,closes,nets,sides,levels,trust,calendar,verdict}
 })();
