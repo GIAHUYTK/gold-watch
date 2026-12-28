@@ -22,7 +22,7 @@ stamp.textContent='Kiểm tra nguồn lúc '+new Date(DB.checked).toLocaleString
 warning.textContent=DB.errors?.length?'Chưa tải được dữ liệu mới từ '+DB.errors.join(', ')+'. Xem ngày của từng chuỗi.':'';
 function render(){
  document.querySelector('nav').innerHTML=[30,90,180,365,1095,1826].map((d,i)=>'<button class="'+(days===d?'active':'')+'" onclick="days='+d+';render()">'+['1T','3T','6T','1N','3N','5N'][i]+'</button>').join('');
- const box=document.querySelector('section');box.replaceChildren();
+ const box=document.querySelector('section'),plots=[];box.replaceChildren();
  const meetings=[...new Set(rows.filter(r=>r[0]==='fed').map(r=>r[3]))].sort().reverse();meeting ||= meetings[0];
  for(const [k,name,u,url,note] of list){
  let card=document.createElement('article');box.append(card);
@@ -46,8 +46,11 @@ function render(){
  if(q&&DB.flowCheck){
  card.querySelector('p').textContent=(k==='etf'?'Thay đổi lượng vàng ETF toàn cầu nắm giữ. ':'Mua bán ròng do các ngân hàng trung ương báo cáo. ')+(DB.flowStatus?.[flow]?'Kiểm tra WGC ngày ':'Chưa lấy được báo cáo mới khi kiểm tra ngày ')+new Date(DB.flowCheck).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'. Kiểm tra hằng ngày, số liệu theo '+(monthly?'tháng.':'quý.')
  }
- plot(card.querySelector('figure'),a,label,bar,k,u)
- }}
+ plots.push([card.querySelector('figure'),a,label,bar,k,u])
+ }
+ // Chỉ vẽ khi đủ thẻ: độ rộng cột phụ thuộc vào số thẻ trong lưới.
+ plots.forEach(p=>plot(...p))
+}
 function plot(el,a,label,bar,k,u){
  const w=el.clientWidth||320,h=151,c=k==='gold'?'#b5831e':'#14776e',v=a.map(r=>r[1]),lo=Math.min(...v,bar?0:Infinity),hi=Math.max(...v,bar?0:-Infinity),n=v.length;
  const X=i=>48+(w-60)*(i+.5)/n,Y=x=>hi===lo?74:134-(x-lo)*120/(hi-lo),points=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
@@ -153,19 +156,42 @@ function matrix(){
  $('sample').textContent=a[0].length+' biến động trên phiên chung, loại ngày UTC hiện tại. Pearson của lợi suất log giá và thay đổi US10Y theo điểm cơ bản. '+(a[0].length<10?'Mẫu nhỏ, kết quả dễ thay đổi. ':'')+'Xanh cùng chiều · Đỏ ngược chiều.'
 }
 $('period').onchange=matrix;
+// Lịch chính thức cả năm, giờ New York. Bổ sung năm mới khi BLS và Fed công bố.
+// Fed họp ngày 26-27/10/2027 chỉ bàn chiến lược, không quyết định lãi suất.
+const schedule=[
+['Việc làm Mỹ · Nonfarm','08:30',/non-?farm|unemployment rate|hourly earnings/i,['2027-01-08','2027-02-05','2027-03-05','2027-04-02','2027-05-07','2027-06-04','2027-07-02','2027-08-06','2027-09-03','2027-10-08','2027-11-05','2027-12-03']],
+['Lạm phát CPI Mỹ','08:30',/\bCPI\b/i,['2027-01-13','2027-02-11','2027-03-10','2027-04-13','2027-05-12','2027-06-10','2027-07-14','2027-08-11','2027-09-14','2027-10-14','2027-11-10','2027-12-10']],
+['Quyết định lãi suất Fed','14:00',/federal funds|FOMC (statement|press|economic)/i,['2027-01-27','2027-03-17','2027-04-28','2027-06-09','2027-07-28','2027-09-15','2027-11-17']]];
+function newYork(day,time){
+ const guess=Date.parse(day+'T'+time+'Z'),hour=+new Date(guess+5*36e5).toLocaleString('en-US',{timeZone:'America/New_York',hour:'2-digit',hourCycle:'h23'});
+ return guess+(hour===+time.slice(0,2)?5:4)*36e5
+}
 function events(){
- const now=Date.now(),dates=[...(data.events||[]),[Date.parse('2027-01-08T13:30Z'),'Việc làm Mỹ · Nonfarm'],[Date.parse('2027-01-13T13:30Z'),'Lạm phát CPI Mỹ'],[Date.parse('2027-01-27T19:00Z'),'Quyết định lãi suất Fed']].filter(([t])=>t>now).sort((a,b)=>a[0]-b[0]);
+ const now=Date.now(),feed=data.events||[];
+ // Sự kiện cùng loại trong lịch tuần tự động được ưu tiên để không hiện trùng.
+ const planned=schedule.flatMap(([title,time,re,days])=>days.map(d=>[newYork(d,time),title]).filter(([t])=>!feed.some(e=>re.test(e[1])&&Math.abs(e[0]-t)<7*864e5)));
+ const dates=[...feed,...planned].filter(([t])=>t>now).sort((a,b)=>a[0]-b[0]);
  $('events').innerHTML=dates.slice(0,6).map(([t,title,f,p])=>{let m=Math.ceil((t-now)/60000);return '<div class="entry"><small>'+vn(t)+' · Còn '+Math.floor(m/1440)+' ngày '+Math.floor(m%1440/60)+' giờ '+m%60+' phút</small><em>'+safe(title.replace('FOMC Meeting Minutes','Biên bản họp FOMC'))+'</em>'+(f||p?'<p>Dự báo '+safe(f||'—')+' · Trước '+safe(p||'—')+'</p>':'')+'</div>'}).join('')||'<p>Chưa có sự kiện mới trong lịch đã tải.</p>'
 }
+// Thẻ vàng, dầu, DXY dùng cùng giá mới nhất với bảng giá phía trên.
+function syncCards(){
+ ['gold','oil','dxy'].forEach((k,i)=>{
+ const last=data['m'+i]?.at(-1)||data['h'+i]?.at(-1),daily=data['d'+i];
+ if(!last||!daily?.length)return;
+ const day=Math.floor(last[0]/86400)*86400,iso=t=>new Date(t*1000).toISOString().slice(0,10);
+ DB[k]=[...daily.filter(r=>r[0]<day).map(r=>[iso(r[0]),r[4]]),[iso(day),last[4]]]
+ });
+ render()
+}
 function paint(reset){
- quotes();build(reset);matrix();events();
+ syncCards();quotes();build(reset);matrix();events();
  $('news').innerHTML=(data.news||[]).filter(n=>n.t>Date.now()-4*864e5&&/^https:\/\/vnexpress\.net\//.test(n.url)).map(n=>'<div class="entry"><small>'+vn(n.t)+' · '+safe(n.assets)+'</small><a target="_blank" rel="noopener" href="'+safe(n.url)+'">'+safe(n.title)+' ↗</a><p>'+safe(n.note)+'</p></div>').join('')||'<p>Chưa có tin phù hợp trong 4 ngày gần nhất.</p>';
  $('checked').textContent='Bản dữ liệu '+vn(data.checked)+' · GMT+7';
  $('health').textContent='Kiểm tra mỗi 5 phút · Nguồn và GitHub có thể trễ. '+(Date.now()-data.checked>900000?'Bản dữ liệu đã quá 15 phút. ':'')+(data.errors.length?'Một số nguồn chưa cập nhật được. ':'')+'Tin và lịch kiểm tra mỗi 30 phút.';
 }
 async function load(){
  $('refresh').disabled=true;
- try{const res=await fetch('market.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error();const next=await res.json();if(DB.flowCheck&&new Date(next.checked+25200000).toISOString().slice(0,10)!==new Date(DB.flowCheck+25200000).toISOString().slice(0,10)){const rr=await fetch('data.js?t='+Date.now(),{cache:'no-store'});if(rr.ok){Object.assign(DB,JSON.parse((await rr.text()).slice(10)));render()}}if(!next.h0?.length)throw Error();let first=!data;data=next;paint(first);latest=Date.now()}
+ try{const res=await fetch('market.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error();const next=await res.json();if(DB.flowCheck&&new Date(next.checked+25200000).toISOString().slice(0,10)!==new Date(DB.flowCheck+25200000).toISOString().slice(0,10)){const rr=await fetch('data.js?t='+Date.now(),{cache:'no-store'});if(rr.ok){Object.assign(DB,JSON.parse((await rr.text()).slice(10)))}}if(!next.h0?.length)throw Error();let first=!data;data=next;paint(first);latest=Date.now()}
  catch(e){console.error(e);$('health').textContent='Không tải được bản mới. '+(data?'Đang giữ dữ liệu cũ.':'Mở trang qua GitHub Pages hoặc máy chủ HTTP.')}
  finally{$('refresh').disabled=false}
 }

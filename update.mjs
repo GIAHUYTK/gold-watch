@@ -43,13 +43,15 @@ if(!m.info||now-m.info>1800000){
  for(const feed of feeds)for(const item of (feed.value||'').split('<item>').slice(1)){
  const tag=k=>item.split('<'+k+'>')[1]?.split('</'+k+'>')[0]?.replace(/<!\[CDATA\[|\]\]>/g,'').replaceAll('&amp;','&').trim()||'';
  const title=tag('title'),url=tag('link'),t=Date.parse(tag('pubDate'));
+ // Tin lãi suất, lạm phát trong nước không tác động trực tiếp lên USD và vàng thế giới.
+ const foreign=/\bFed\b|FOMC|(?<!thẩm )Mỹ(?! phẩm| thuật| Đình| Tho)|Trump|\bECB\b|châu Âu|\bBoJ\b|Nhật Bản|\bBoE\b|Trung Quốc|toàn cầu|thế giới/;
  const rule=[
  [/lãi suất|\bFed\b|lạm phát|CPI|thất nghiệp|bảng lương|nới lỏng tiền tệ/i,'USD · Vàng · Trái phiếu','Kỳ vọng lãi suất thay đổi có thể tác động lên USD và lợi suất thực.'],
  [/OPEC|Hormuz|phong tỏa|nguồn cung dầu|cắt giảm sản lượng|cấm vận dầu|giá dầu/i,'WTI · Lạm phát','Gián đoạn nguồn cung có thể đẩy giá dầu và chi phí vận tải lên.'],
  [/thuế quan|áp thuế|chiến tranh thương mại|cấm xuất khẩu|hạn chế xuất khẩu|kiểm soát xuất khẩu|cấm bán chip/i,'USD · Vàng','Căng thẳng thương mại có thể làm tăng nhu cầu trú ẩn.'],
  [/ngừng bắn|không kích|tấn công.*(Iran|Nga|Ukraine|Israel)|eo biển Đài Loan|trừng phạt|đàm phán.*(Iran|Ukraine)/i,'Vàng · WTI','Leo thang có thể hỗ trợ tài sản trú ẩn. Hạ nhiệt có thể đảo chiều tác động.'],
  [/dự trữ vàng|nhập khẩu vàng|quản lý.*vàng|ngân hàng.*phá sản|khủng hoảng tài chính/i,'Vàng · USD','Theo dõi thay đổi cung cầu và thanh khoản.']
- ].find(r=>r[0].test(title));
+ ].find((r,i)=>r[0].test(title)&&(i>0||foreign.test(title)));
  if(rule&&/^https:\/\/vnexpress\.net\//.test(url)&&t<=now&&t>now-4*864e5&&!items.some(i=>i.url===url))items.push({title,url,t,assets:rule[1],note:rule[2]})
  }
  return items.sort((a,b)=>b.t-a.t).slice(0,6)

@@ -1,6 +1,8 @@
 # Kim chỉ nam — Vàng & kinh tế vĩ mô
 
-Mở docs/index.html trực tiếp để xem bản có sẵn. Không cần cài thư viện.
+Xem trang qua GitHub Pages. Để xem tại máy, chạy `python3 -m http.server -d docs` rồi mở http://localhost:8000. Mở trực tiếp docs/index.html sẽ thiếu bảng giá, biểu đồ chính, tương quan, tin và lịch vì trình duyệt chặn tải market.json. Không cần cài thư viện.
+
+Khi sửa giao diện, sửa index.html, overview.js, overview.css ở thư mục gốc. update.mjs chép đè các file này vào docs.
 
 ## Đưa lên GitHub Pages
 
@@ -17,7 +19,7 @@ git push -u origin main
 
 3. Settings → Pages → Build and deployment → Source → GitHub Actions.
 4. Actions → Market data → Run workflow → main. Sau khi chạy thành công, xem địa chỉ trong Settings → Pages. Thường là https://USER.github.io/REPO/
-5. Lịch kiểm tra 6 giờ một lần theo UTC. Cho phép Actions ghi vào nhánh mặc định để lưu lịch sử. Nếu nhánh được bảo vệ, cần điều chỉnh quy trình ghi dữ liệu. Xem nhật ký Actions khi bị lỗi. Lịch có thể trễ và có thể bị GitHub tạm dừng khi repo công khai không hoạt động lâu.
+5. Lịch chạy 5 phút một lần (GitHub có thể trễ hoặc bỏ lượt). Giá phút và giờ tải mỗi lượt, tin và lịch kinh tế mỗi 30 phút, giá ngày và dữ liệu FRED mỗi 6 giờ, ETF và ngân hàng trung ương mỗi ngày. Cho phép Actions ghi vào nhánh mặc định để lưu lịch sử. Nếu nhánh được bảo vệ, cần điều chỉnh quy trình ghi dữ liệu. Xem nhật ký Actions khi bị lỗi. Lịch có thể trễ và có thể bị GitHub tạm dừng khi repo công khai không hoạt động lâu.
 
 ## Nguồn và cách đọc
 
@@ -37,3 +39,7 @@ jobs,2026-11-01,50
 Fed là ngày quan sát, xác suất giảm (%) và ngày họp FOMC. Dùng cùng kỳ họp và cùng mốc lãi suất để so sánh. CPI và jobs là tháng thống kê và dự báo trước công bố. Thẻ chỉ so sánh dự báo với kỳ mới nhất, có thể khác số công bố lần đầu. Dữ liệu nhập tay lưu bằng localStorage riêng từng trình duyệt và địa chỉ trang. Sao chép nội dung ô nhập để chuyển máy.
 
 Chạy node update.mjs với Node.js 22 trở lên để tải lại tại máy. Không cần API key. Trang tĩnh cần tải lại để xem bản mới.
+
+## Lịch kinh tế
+
+Lịch tuần lấy tự động từ Forex Factory. Ngày công bố việc làm, CPI và quyết định của Fed nằm trong biến `schedule` ở overview.js (giờ New York). Mỗi cuối năm cần thêm ngày của năm sau từ [BLS](https://www.bls.gov/schedule/) và [Fed](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm).
