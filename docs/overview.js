@@ -22,11 +22,19 @@ function save(init=false){
 stamp.textContent='Kiểm tra nguồn lúc '+new Date(DB.checked).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+' · giờ Việt Nam';
 warning.textContent=DB.errors?.length?'Chưa tải được dữ liệu mới từ '+DB.errors.join(', ')+'. Xem ngày của từng chuỗi.':'';
 // Mức thay đổi kỳ vọng (điểm %) thành xác suất từng kịch bản, mỗi bước 0,25 điểm.
+// Thay đổi nhỏ hơn mức này coi là trung tính (cùng đơn vị với từng thẻ).
+const quiet={dxy:.2,real:.03,cpi:.05,un:.05,jobs:25,etf:10,cb:5,pboc:1,fed:3};
+let signals=[];
+function summary(){
+ const count=s=>signals.filter(x=>x[1]===s).length,chips=s=>signals.filter(x=>x[1]===s).map(x=>'<span class="tag '+(s>0?'pos':s<0?'neg':'')+'">'+x[0]+'</span>').join('');
+ document.getElementById('summary').innerHTML=[[1,'Có lợi cho vàng'],[-1,'Bất lợi cho vàng'],[0,'Trung tính']].map(([s,t])=>'<div><strong class="'+(s>0?'up':s<0?'down':'')+'">'+count(s)+'</strong><div><b>'+t+'</b><div>'+chips(s)+'</div></div></div>').join('')
+}
 const odds=x=>{const up=Math.min(100,Math.max(0,x*400)),down=Math.min(100,Math.max(0,-x*400));return {up,down,hold:100-up-down}};
 function fedCard(card,o){
  const [d,x,rate]=o.rows.at(-1),now=odds(x),prev=odds(o.rows.at(-2)[1]),side=now.down>now.up?'down':'up',word=side==='up'?'tăng':'giảm';
  const move=now[side]-prev[side],factor=x-o.rows.at(-2)[1],shift=Math.abs(factor)*400;
- const state=shift<1?['','Trung tính · Kỳ vọng gần như không đổi']:factor>0?['neg','Bất lợi cho vàng · Kỳ vọng lãi suất tăng lên']:['pos','Có lợi cho vàng · Kỳ vọng lãi suất giảm xuống'];
+ signals.push(['Fed',shift<quiet.fed?0:-Math.sign(factor)]);
+ const state=shift<quiet.fed?['','Trung tính · Kỳ vọng gần như không đổi']:factor>0?['neg','Bất lợi cho vàng · Kỳ vọng lãi suất tăng lên']:['pos','Có lợi cho vàng · Kỳ vọng lãi suất giảm xuống'];
  const pct=v=>Math.round(v)+'%';
  card.innerHTML='<div class="row"><h3>Fed · Họp '+date(o.meeting)+'</h3><a target="_blank" href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html">CME ↗</a></div>'
  +'<div class="odds"><div class="neg"><small>Tăng</small><strong>'+pct(now.up)+'</strong></div><div><small>Giữ</small><strong>'+pct(now.hold)+'</strong></div><div class="pos"><small>Giảm</small><strong>'+pct(now.down)+'</strong></div></div>'
@@ -37,7 +45,7 @@ function fedCard(card,o){
 const months=(a,b)=>(b.slice(0,4)-a.slice(0,4))*12+ +b.slice(5,7)-a.slice(5,7);
 function render(){
  document.querySelector('nav').innerHTML=[30,90,180,365,1095,1826].map((d,i)=>'<button class="'+(days===d?'active':'')+'" onclick="days='+d+';render()">'+['1T','3T','6T','1N','3N','5N'][i]+'</button>').join('');
- const box=document.querySelector('section'),plots=[];box.replaceChildren();
+ const box=document.querySelector('section'),plots=[];box.replaceChildren();signals=[];
  const meetings=[...new Set(rows.filter(r=>r[0]==='fed').map(r=>r[3]))].sort().reverse();meeting ||= meetings[0];
  for(const [k,name,u,url,note] of list){
  let card=document.createElement('article');box.append(card);
@@ -49,7 +57,7 @@ function render(){
  card.innerHTML='<div class="row"><h3>'+name+'</h3><a target="_blank" href="'+(monthly?values.at(-1)[1][1]:url)+'">'+(fed?'CME':k==='pboc'?'SAFE':q?'WGC':mo||k==='real'?'FRED':'Yahoo')+' ↗</a></div>';
  if(!a.length){card.innerHTML+='<p>'+note+'</p>'+'Chưa có dữ liệu';continue}
  const [d,x]=a.at(-1),delta=x-a.at(-2)?.[1];
- a=q?a.slice(-8):mo?a.slice(-24):fed?a:a.filter(r=>Date.parse(d)-Date.parse(r[0])<=days*86400000);
+ a=monthly?a.slice(-24):q?a.slice(-8):mo?a.slice(-24):fed?a:a.filter(r=>Date.parse(d)-Date.parse(r[0])<=days*86400000);
  let forecast=rows.filter(r=>r[0]===k&&r[1]===d).at(-1)?.[2];
  card.innerHTML+='<div class="row"><div><strong>'+fmt(x)+'</strong> <small>'+u+'</small></div><span style="color:'+(delta<0?'#b34c35':'#157961')+'">'+(isFinite(delta)?(delta>0?'+':'')+fmt(delta)+(u==='%'?' đpt':''):'')+'</span></div><small>'+label(d)+' · '+(monthly?'Theo tháng':q?'Theo quý':mo?'Theo tháng':fed?'Nhập tay':'Theo ngày')+'</small>'+(fed?'<br>Họp <select onchange="meeting=this.value;render()">'+meetings.map(m=>'<option value="'+m+'" '+(m===meeting?'selected':'')+'>'+date(m)+'</option>').join('')+'</select>':'')+'<figure></figure><p>'+(!fed&&forecast?'Dự báo '+fmt(+forecast)+' '+u+' · Thực tế '+(x>+forecast?'cao hơn':x<+forecast?'thấp hơn':'bằng')+' dự báo. ':note)+'</p>';
  const diff=forecast!==undefined?x-Number(forecast):delta;
@@ -57,8 +65,11 @@ function render(){
  const desc={dxy:'USD',real:'Lợi suất thực',cpi:'CPI',jobs:'Việc làm',un:'Thất nghiệp',fed:'Xác suất hạ lãi suất'};
  const explanation=q||k==='pboc'?(x>0?'Mua ròng':x<0?'Bán ròng':'Cân bằng'):(desc[k]||'')+(forecast!==undefined?(diff>0?' cao hơn dự báo':diff<0?' thấp hơn dự báo':' đúng dự báo'):(delta>0?' tăng':delta<0?' giảm':' đi ngang'));
  if(factor!==undefined){
- const state=!Number.isFinite(factor)?'Chưa đủ dữ liệu':factor>0?'Có lợi cho vàng':factor<0?'Bất lợi cho vàng':'Trung tính';
- card.querySelector('figure').insertAdjacentHTML('beforebegin','<div class="impact '+(factor>0?'pos':factor<0?'neg':'')+'">'+state+(Number.isFinite(factor)?' · '+explanation:'')+'</div>')
+ const known=Number.isFinite(factor),side=known&&Math.abs(factor)>=quiet[k]-1e-9?Math.sign(factor):0,slight=known&&!side&&factor?' nhẹ':'';
+ // PBoC đã nằm trong số của các ngân hàng trung ương nên không đếm hai lần.
+ if(known&&k!=='pboc')signals.push([{dxy:'USD',real:'Lợi suất thực',cpi:'CPI',un:'Thất nghiệp',jobs:'Việc làm',etf:'ETF',cb:'NHTW'}[k],side]);
+ const state=!known?'Chưa đủ dữ liệu':side>0?'Có lợi cho vàng':side<0?'Bất lợi cho vàng':'Trung tính';
+ card.querySelector('figure').insertAdjacentHTML('beforebegin','<div class="impact '+(side>0?'pos':side<0?'neg':'')+'">'+state+(known?' · '+explanation+slight:'')+'</div>')
  }
  if(q&&DB.flowCheck){
  card.querySelector('p').textContent=(k==='etf'?'Thay đổi lượng vàng ETF toàn cầu nắm giữ. ':'Mua bán ròng do các ngân hàng trung ương báo cáo. ')+(DB.flowStatus?.[flow]?'Kiểm tra WGC ngày ':'Chưa lấy được báo cáo mới khi kiểm tra ngày ')+new Date(DB.flowCheck).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'. Kiểm tra hằng ngày, số liệu theo '+(monthly?'tháng.':'quý.')
@@ -72,7 +83,7 @@ function render(){
  plots.push([card.querySelector('figure'),a,label,bar,k,u])
  }
  // Chỉ vẽ khi đủ thẻ: độ rộng cột phụ thuộc vào số thẻ trong lưới.
- plots.forEach(p=>plot(...p))
+ plots.forEach(p=>plot(...p));summary()
 }
 function plot(el,a,label,bar,k,u){
  const w=el.clientWidth||320,h=151,c=k==='gold'?'#b5831e':'#14776e',v=a.map(r=>r[1]),lo=Math.min(...v,bar?0:Infinity),hi=Math.max(...v,bar?0:-Infinity),n=v.length;
@@ -176,15 +187,23 @@ function matrix(){
  const r=corr(a[i],a[j]),n=['Vàng','WTI','DXY','US10Y'];
  return '<div class="coef '+(r>0?'pos':r<0?'neg':'')+'"><small>'+n[i]+' / '+n[j]+'</small><strong>'+(isFinite(r)?sign(r):'—')+'</strong></div>'
  }).join('');
- daily(maps,daysList,last-days*86400);
+ daily(maps,daysList,last-days*86400,last);
  $('sample').textContent=a[0].length+' biến động trên phiên chung, loại ngày UTC hiện tại. Pearson của lợi suất log giá và thay đổi US10Y theo điểm cơ bản. '+(a[0].length<10?'Mẫu nhỏ, kết quả dễ thay đổi. ':'')+'Xanh cùng chiều · Đỏ ngược chiều.'
 }
-function daily(maps,days,since){
+// Phiên đang chạy: giá mới nhất so với đóng cửa phiên trước, bỏ trống mã chưa giao dịch hôm nay.
+function todayMoves(today){
+ return names.map((_,i)=>{
+ const last=data['m'+i]?.at(-1)||data['h'+i]?.at(-1),p=data['d'+i]?.filter(r=>r[0]<today).at(-1)?.[4];
+ return last&&p&&last[0]>=today?(i===3?(last[4]-p)*100:(last[4]/p-1)*100):null
+ })
+}
+function daily(maps,days,since,today){
  const cell=(v,text)=>'<td class="'+(v>0?'up':v<0?'down':'')+'">'+text+'</td>';
  const list=days.flatMap((t,j)=>!j||t<since?[]:[[t,...maps.map((m,i)=>{const a=m.get(days[j-1]),b=m.get(t);return i===3?(b-a)*100:(b/a-1)*100})]]).reverse();
+ const live=todayMoves(today);if(live.some(x=>x!==null))list.unshift([today,...live]);
  $('daily').innerHTML='<table><thead><tr><th>Ngày</th><th>Vàng</th><th>WTI</th><th>DXY</th><th>US10Y</th><th>Vàng / DXY</th></tr></thead><tbody>'+list.map(([t,...v])=>{
- const same=Math.sign(v[0])*Math.sign(v[2]);
- return '<tr><td>'+new Date(t*1000).toISOString().slice(5,10).split('-').reverse().join('/')+'</td>'+v.map((x,i)=>cell(x,i===3?sign(x,1)+' bp':sign(x)+'%')).join('')+'<td><span class="tag '+(same>0?'pos':same<0?'neg':'')+'">'+(same>0?'Cùng':same<0?'Ngược':'—')+'</span></td></tr>'
+ const same=v[0]===null||v[2]===null?0:Math.sign(v[0])*Math.sign(v[2]);
+ return '<tr'+(t===today?' class="live"':'')+'><td>'+new Date(t*1000).toISOString().slice(5,10).split('-').reverse().join('/')+(t===today?'<small>Tạm tính</small>':'')+'</td>'+v.map((x,i)=>cell(x,x===null?'—':i===3?sign(x,1)+' bp':sign(x)+'%')).join('')+'<td><span class="tag '+(same>0?'pos':same<0?'neg':'')+'">'+(same>0?'Cùng':same<0?'Ngược':'—')+'</span></td></tr>'
  }).join('')+'</tbody></table>'
 }
 $('period').onchange=matrix;

@@ -71,3 +71,28 @@ export async function chinaGold(get,old,now){
  if(!ok)throw Error('SAFE');
  return Object.fromEntries(Object.entries(result).sort(([a],[b])=>a.localeCompare(b)))
 }
+
+// Báo cáo ETF của WGC. Trả về tổng nắm giữ cuối tháng và mức thay đổi được ghi trong bài (nếu có), tính bằng tấn.
+export function parseEtf(text){
+ const level=text.match(/holdings\b[^.]{0,60}?\b(?:to|at|peak of|high of)\s*(?:an? )?(?:[a-z][\w-]* ){0,5}(\d,\d{3})t/i);
+ if(!level)return;
+ const move=text.match(/holdings (?:were |was |also |then )?(rose|grew|climbed|increased|expanded|surged|rebounded|rising|declined|fell|dropped|decreased|slid|down|up|shrank|contracted|reduced|lowered|by) (?:by )?(\d+(?:\.\d+)?)t to (?:an? )?(?:[a-z][\w-]* ){0,5}(\d,\d{3})t/i);
+ const total=+level[1].replace(',','');
+ if(!move||+move[3].replace(',','')!==total)return {total};
+ return {total,change:+move[2]*(/declined|fell|dropped|decreased|slid|down|shrank|contracted|reduced|lowered/i.test(move[1])?-1:1)}
+}
+// Bài đầu quý có thể ghi thay đổi cả quý hoặc nửa năm, nên đối chiếu với tổng của tháng trước.
+export function etfChange({total,change},previous){
+ if(!previous)return change;
+ const diff=total-previous;
+ return change!==undefined&&Math.abs(change-diff)<=5?change:diff
+}
+// Mô tả bài thống kê của WGC: số tấn đầu tiên là lượng mua (dương) hoặc bán (âm) ròng trong tháng.
+export function parseBank(text,month){
+ const desc=[...text.matchAll(/"description": "([^"]*)/g)].map(m=>m[1]).find(d=>d.slice(0,380).toLowerCase().includes(month)&&/\b\d+(\.\d+)?t\b/.test(d.slice(0,380)));
+ const hit=desc?.match(/\b(\d+(?:\.\d+)?)t\b/);
+ if(!hit)return;
+ const before=desc.slice(0,hit.index+30);
+ if(!/central bank|official gold|gold buying|gold purchases/i.test(before)||!/bought|buying|purchases|added|increased|rising|sold|net sales|net selling|demand/i.test(before))return;
+ return +hit[1]*(/\bsold\b|net sales|net selling/i.test(before)&&!/bought|net buying|net purchases/i.test(before)?-1:1)
+}

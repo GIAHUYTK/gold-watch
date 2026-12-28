@@ -29,6 +29,9 @@ git push -u origin main
 - Khung T là tháng, N là năm, tính lùi từ điểm mới nhất mỗi chuỗi ngày. Biểu đồ tháng hiện tối đa 24 điểm, quý tối đa 8. Số thay đổi là chênh lệch so với điểm liền trước, đpt là điểm phần trăm.
 - Xác suất lãi suất Fed tính từ giá hợp đồng tương lai Fed Funds 30 ngày (ZQ) trên Yahoo theo phương pháp của CME: so lãi suất trước và sau cuộc họp gần nhất, mỗi bước 0,25 điểm phần trăm. Đây là ước tính, có thể lệch FedWatch vài điểm.
 - Vàng của Trung Quốc lấy từ bảng Official Reserve Assets của SAFE, đơn vị vạn ounce đổi ra tấn. Lượng mua là chênh lệch giữa hai tháng liền nhau. Tháng thiếu trong bảng nguồn được bỏ qua.
+- ETF và ngân hàng trung ương theo tháng đọc từ bài báo cáo tháng của WGC. Khi bài ETF không ghi rõ mức thay đổi trong tháng, lấy chênh lệch tổng nắm giữ hai tháng liền nhau, có thể lệch 1 đến 2 tấn do WGC điều chỉnh số cũ.
+- Ngưỡng trung tính của từng yếu tố nằm trong biến `quiet` ở overview.js. Ô tổng hợp đếm các nhãn, không tính trọng số. PBoC không được đếm vì đã nằm trong số ngân hàng trung ương.
+- Dòng Tạm tính trong bảng biến động là phiên đang chạy, không dùng để tính tương quan.
 - Sticker Vàng và USD ở phần tin được xếp bằng từ khóa trong tiêu đề (news.mjs), chỉ để tham khảo. Tin không rõ chiều ghi 2 chiều.
 - Nút Dữ liệu thủ công cho phép nhập đồng thuận CPI, NFP. Mỗi dòng dùng dấu phẩy phân cách, dấu chấm thập phân. Ví dụ minh họa cú pháp, không phải số liệu thị trường:
 
