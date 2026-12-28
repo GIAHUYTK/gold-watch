@@ -28,6 +28,9 @@ git push -u origin main
 - World Gold Council Gold Demand Trends, bảng cung cầu theo quý. ETF gồm sản phẩm tương tự, NHTW gồm các tổ chức chính thức khác. Mỗi lần đọc 5 quý và tích lũy lịch sử. Nguồn web có thể đổi cấu trúc hoặc hạn chế tải. Kiểm tra ngày cuối mỗi biểu đồ. Khi tải lỗi, giữ dữ liệu cũ nếu có.
 - Khung T là tháng, N là năm, tính lùi từ điểm mới nhất mỗi chuỗi ngày. Biểu đồ tháng hiện tối đa 24 điểm, quý tối đa 8. Số thay đổi là chênh lệch so với điểm liền trước, đpt là điểm phần trăm.
 - Xác suất lãi suất Fed tính từ giá hợp đồng tương lai Fed Funds 30 ngày (ZQ) trên Yahoo theo phương pháp của CME: so lãi suất trước và sau cuộc họp gần nhất, mỗi bước 0,25 điểm phần trăm. Đây là ước tính, có thể lệch FedWatch vài điểm.
+- Xu hướng vàng so giá với trung bình 50 và 200 phiên của GC=F. Chuỗi hợp đồng tương lai có bước nhảy khi chuyển kỳ hạn. Đỉnh và đáy 1 năm tính theo giá cao nhất, thấp nhất trong phiên.
+- Bạc SI=F và VIX từ Yahoo Finance, cập nhật mỗi 30 phút.
+- Quỹ đầu cơ lấy từ báo cáo COT của CFTC, nhóm Managed Money, chỉ hợp đồng tương lai, vàng COMEX (mã 088691). Mua ròng bằng vị thế mua trừ vị thế bán. Báo cáo hằng tuần, công bố chậm vài ngày.
 - Vàng của Trung Quốc lấy từ bảng Official Reserve Assets của SAFE, đơn vị vạn ounce đổi ra tấn. Lượng mua là chênh lệch giữa hai tháng liền nhau. Tháng thiếu trong bảng nguồn được bỏ qua.
 - ETF và ngân hàng trung ương theo tháng đọc từ bài báo cáo tháng của WGC. Khi bài ETF không ghi rõ mức thay đổi trong tháng, lấy chênh lệch tổng nắm giữ hai tháng liền nhau, có thể lệch 1 đến 2 tấn do WGC điều chỉnh số cũ.
 - Ngưỡng trung tính của từng yếu tố nằm trong biến `quiet` ở overview.js. Ô tổng hợp đếm các nhãn, không tính trọng số. PBoC không được đếm vì đã nằm trong số ngân hàng trung ương.

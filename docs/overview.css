@@ -28,6 +28,11 @@ table{width:100%;border-spacing:4px;table-layout:fixed;margin:12px 0;text-align:
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:#eef1f4;color:#4d5d70;white-space:nowrap}.tag.pos{color:#00644f;background:#e6f6f0}.tag.neg{color:#a63338;background:#fff0ef}
 .brief{padding:10px 0;margin-top:0}.brief a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brief>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
 .sub{margin-top:18px}#daily{max-height:340px;overflow:auto}#daily table{margin:6px 0 0;border-spacing:0;font-variant-numeric:tabular-nums}#daily th{position:sticky;top:0;background:white;color:var(--muted);font-weight:600;font-size:12px}#daily td,#daily th{padding:8px 1px;border-radius:0;border-bottom:1px solid var(--line)}#daily .up{color:var(--up)}#daily .down{color:var(--down)}
-#summary{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:10px}#summary>div{display:flex;gap:12px;align-items:flex-start}#summary strong{font-size:32px;line-height:1;min-width:22px}#summary b{font-size:14px;letter-spacing:0;color:var(--ink)}#summary .up{color:var(--up)}#summary .down{color:var(--down)}#summary div div div{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+#summary{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:10px}#summary>div{display:flex;gap:12px;align-items:flex-start}#summary strong{font-size:32px;line-height:1;min-width:22px}#summary b{font-size:14px;letter-spacing:0;color:var(--ink)}#summary .up{color:var(--up)}#summary .down{color:var(--down)}#summary div div div{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 main>.panel{margin-bottom:12px}#daily .live{background:#f6f9fc}#daily td small{font-size:10px}
 @media(max-width:760px){#summary{grid-template-columns:1fr}}
+.group{margin:26px 0 0;font-size:16px;color:var(--ink)}#groups section{margin:10px 0 0}
+.range{display:flex;align-items:center;gap:12px;border-top:1px solid #edf0ec;padding-top:10px}.range small:last-child{text-align:right}.range>div{flex:1;height:6px;border-radius:9px;background:linear-gradient(90deg,#f3c4c6,#eef1f4,#bfe5d8);position:relative}.range i{position:absolute;top:-4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#c68c12;border:2px solid white;box-shadow:0 0 0 1px #c68c12}
+@media(min-width:761px) and (max-width:1000px){#summary{grid-template-columns:repeat(2,1fr)}}
+footer{margin-top:24px}
+@media(max-width:670px){#groups article{margin-bottom:12px}}

@@ -96,3 +96,13 @@ export function parseBank(text,month){
  if(!/central bank|official gold|gold buying|gold purchases/i.test(before)||!/bought|buying|purchases|added|increased|rising|sold|net sales|net selling|demand/i.test(before))return;
  return +hit[1]*(/\bsold\b|net sales|net selling/i.test(before)&&!/bought|net buying|net purchases/i.test(before)?-1:1)
 }
+
+// Báo cáo COT của CFTC (chỉ hợp đồng tương lai), nhóm quỹ đầu cơ Managed Money, vàng COMEX. Trả về [ngày, mua, bán].
+export async function goldCot(read){
+ const query=new URLSearchParams({cftc_contract_market_code:'088691',$order:'report_date_as_yyyy_mm_dd DESC',$limit:'157',$select:'report_date_as_yyyy_mm_dd,m_money_positions_long_all,m_money_positions_short_all'});
+ const rows=JSON.parse(await read('https://publicreporting.cftc.gov/resource/72hh-3qpy.json?'+query))
+ .map(r=>[r.report_date_as_yyyy_mm_dd.slice(0,10),+r.m_money_positions_long_all,+r.m_money_positions_short_all])
+ .filter(r=>r[1]>0&&r[2]>=0).reverse();
+ if(rows.length<10)throw Error('short COT');
+ return rows
+}

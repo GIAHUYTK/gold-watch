@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {classify} from './news.mjs';
-import {fedOdds,chinaGold,parseEtf,etfChange,parseBank} from './extra.mjs';
+import {fedOdds,chinaGold,parseEtf,etfChange,parseBank,goldCot} from './extra.mjs';
 const now=Date.now(), dir='docs/',file=dir+'market.json';
 const m=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{};
 m.errors=[];m.checked=now;m.schedule=JSON.parse(fs.readFileSync('schedule.json'));
@@ -50,8 +50,10 @@ await refresh('news',async()=>{
  }
  return items.sort((a,b)=>b.t-a.t).slice(0,8)
 });
-if(!m.info||!m.fedOdds||now-m.info>1800000){
+if(!m.info||!m.fedOdds||!m.cot||now-m.info>1800000){
  await refresh('events',async()=>JSON.parse(await read('https://nfs.faireconomy.media/ff_calendar_thisweek.json')).filter(e=>e.country==='USD'&&e.impact==='High').map(e=>[Date.parse(e.date),e.title,e.forecast,e.previous]));
+ const closes=async s=>(await prices(s,'5y','1d')).map(r=>[new Date(r[0]*1000).toISOString().slice(0,10),r[4]]);
+ await Promise.all([refresh('silver',()=>closes('SI=F')),refresh('vix',()=>closes('%5EVIX')),refresh('cot',()=>goldCot(read))]);
  try{m.fedOdds=await fedOdds(m.schedule.fed,prices,now,m.fedOdds)??m.fedOdds;console.log('fed',m.fedOdds?.meeting,m.fedOdds?.rows.at(-1))}
  catch(e){m.errors.push('FedWatch');console.warn('fed',e.message)}
  m.info=now;
