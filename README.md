@@ -1,0 +1,39 @@
+# Kim chỉ nam — Vàng & kinh tế vĩ mô
+
+Mở docs/index.html trực tiếp để xem bản có sẵn. Không cần cài thư viện.
+
+## Đưa lên GitHub Pages
+
+1. Giải nén. Tạo repository trống trên GitHub. Nếu dùng GitHub Free cá nhân, chọn Public khi bạn muốn công khai mã và dữ liệu. Kiểm tra quyền phân phối dữ liệu của các nhà cung cấp trước khi công bố.
+2. Đưa toàn bộ nội dung thư mục vào gốc repo, gồm cả .github/workflows/update.yml, docs, README.md và update.mjs. Có thể dùng GitHub Desktop hoặc chạy trong thư mục vừa giải nén, thay USER và REPO.
+
+~~~sh
+git init -b main
+git add .
+git commit -m "Gold dashboard"
+git remote add origin https://github.com/USER/REPO.git
+git push -u origin main
+~~~
+
+3. Settings → Pages → Build and deployment → Source → GitHub Actions.
+4. Actions → Market data → Run workflow → main. Sau khi chạy thành công, xem địa chỉ trong Settings → Pages. Thường là https://USER.github.io/REPO/
+5. Lịch kiểm tra 6 giờ một lần theo UTC. Cho phép Actions ghi vào nhánh mặc định để lưu lịch sử. Nếu nhánh được bảo vệ, cần điều chỉnh quy trình ghi dữ liệu. Xem nhật ký Actions khi bị lỗi. Lịch có thể trễ và có thể bị GitHub tạm dừng khi repo công khai không hoạt động lâu.
+
+## Nguồn và cách đọc
+
+- Yahoo Finance GC=F, CL=F, DX-Y.NYB. Dữ liệu ngày, có thể gồm phiên chưa đóng. Giá USD của hợp đồng tương lai vàng và WTI, không phải vàng giao ngay, SJC hay Brent. Chuyển hợp đồng có thể gây bước nhảy.
+- FRED DFII10 theo ngày. CPIAUCNS tính % thay đổi 12 tháng, UNRATE theo %, PAYEMS lấy chênh lệch tháng tính bằng nghìn. Dữ liệu tháng có thể được sửa đổi. Trục ngày dùng kỳ thống kê. Điểm thiếu được bỏ qua, đường nối qua khoảng trống.
+- World Gold Council Gold Demand Trends, bảng cung cầu theo quý. ETF gồm sản phẩm tương tự, NHTW gồm các tổ chức chính thức khác. Mỗi lần đọc 5 quý và tích lũy lịch sử. Nguồn web có thể đổi cấu trúc hoặc hạn chế tải. Kiểm tra ngày cuối mỗi biểu đồ. Khi tải lỗi, giữ dữ liệu cũ nếu có.
+- Khung T là tháng, N là năm, tính lùi từ điểm mới nhất mỗi chuỗi ngày. Biểu đồ tháng hiện tối đa 24 điểm, quý tối đa 8. Số thay đổi là chênh lệch so với điểm liền trước, đpt là điểm phần trăm.
+- Nút Dữ liệu thủ công cho phép nhập FedWatch và đồng thuận CPI, NFP. Mỗi dòng dùng dấu phẩy phân cách, dấu chấm thập phân. Ví dụ minh họa cú pháp, không phải số liệu thị trường:
+
+~~~text
+fed,2026-12-01,25,2027-01-27
+fed,2026-12-02,30,2027-01-27
+cpi,2026-11-01,3.5
+jobs,2026-11-01,50
+~~~
+
+Fed là ngày quan sát, xác suất giảm (%) và ngày họp FOMC. Dùng cùng kỳ họp và cùng mốc lãi suất để so sánh. CPI và jobs là tháng thống kê và dự báo trước công bố. Thẻ chỉ so sánh dự báo với kỳ mới nhất, có thể khác số công bố lần đầu. Dữ liệu nhập tay lưu bằng localStorage riêng từng trình duyệt và địa chỉ trang. Sao chép nội dung ô nhập để chuyển máy.
+
+Chạy node update.mjs với Node.js 22 trở lên để tải lại tại máy. Không cần API key. Trang tĩnh cần tải lại để xem bản mới.
