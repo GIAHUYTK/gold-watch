@@ -23,21 +23,37 @@ function session(t,open){
  return +p.hour>=open?day+86400:day
 }
 const running=session(now,17);
-async function prices(s,range,interval){
- let o;
+async function chart(s,range,interval){
  for(const host of ['query1','query2']){
- try{o=JSON.parse(await read('https://'+host+'.finance.yahoo.com/v8/finance/chart/'+s+'?range='+range+'&interval='+interval)).chart.result[0];if(o?.timestamp)break}catch{}
+ try{const o=JSON.parse(await read('https://'+host+'.finance.yahoo.com/v8/finance/chart/'+s+'?range='+range+'&interval='+interval)).chart.result[0];if(o?.timestamp)return o}catch{}
  }
- const p=o.indicators.quote[0], map=new Map();
+ throw Error('no data '+s)
+}
+function candles(o){
+ const p=o.indicators.quote[0],map=new Map();
  o.timestamp.forEach((t,i)=>{
  const values=['open','high','low','close'].map(k=>p[k][i]),time=session(t*1000,18);
- if(time>=running||!values.every(v=>Number.isFinite(v)&&v>0))return;
+ if(!values.every(v=>Number.isFinite(v)&&v>0))return;
  let row=[time,...values.map(x=>+x.toFixed(4))],old=map.get(time);
  if(old)row=[time,old[1],Math.max(old[2],row[2]),Math.min(old[3],row[3]),row[4]];
  map.set(time,row)
  });
- if(map.size<10)throw Error('short series');
- return [...map.values()]
+ return map
+}
+async function prices(s,range,interval){
+ const rows=[...candles(await chart(s,range,interval)).values()].filter(r=>r[0]<running);
+ if(rows.length<10)throw Error('short series');
+ // Khi phiên mới đã mở, Yahoo để trống giá đóng cửa của nến ngày vừa xong. Dựng lại nến đó từ giá theo giờ,
+ // giá đóng cửa lấy mức chốt phiên trước mà Yahoo trả kèm. Lượt sau sẽ thay bằng nến ngày chính thức.
+ if(rows.at(-1)[0]<running-86400){
+ try{
+ const [hours,today]=await Promise.all([chart(s,'5d','1h'),chart(s,'1d','5m')]),built=candles(hours),opened=built.has(running),settled=today.meta.chartPreviousClose;
+ const missing=[...built.values()].filter(r=>r[0]>rows.at(-1)[0]&&r[0]<running),newest=missing.at(-1);
+ if(newest&&opened&&settled>=newest[3]&&settled<=newest[2])newest[4]=+settled.toFixed(4);
+ rows.push(...missing);if(newest)console.log('dựng nến',s,newest)
+ }catch(e){console.warn('nến thiếu',s,e.message)}
+ }
+ return rows
 }
 for(const k of Object.keys(m))if(/^[mh]\d$|^(daily|info)$/.test(k))delete m[k];
 await Promise.all(symbols.map((s,i)=>refresh('d'+i,async()=>(await prices(s,'5y','1d')).map(r=>r.map(x=>+x.toFixed(3))))));
