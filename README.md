@@ -65,6 +65,8 @@ Xóa hai secret Telegram để ngừng gửi.
 
 Cách tính trong h4.mjs. Nến H4 tính từ 18:00 giờ New York. ADR là trung bình cao nhất trừ thấp nhất của 14 nến. POC là mức giá có khối lượng COMEX lớn nhất trong 30 nến, bước 2 USD, cộng chênh lệch giữa giá giao ngay và COMEX. Kháng cự và hỗ trợ gom các đỉnh, đáy của 180 nến thành vùng rộng tối đa 0,6 ADR.
 
+Phiên Á 18:00–03:00, Âu 03:00–08:00, Mỹ 08:00–17:00 giờ New York. Bias gồm 6 yếu tố bỏ phiếu, chênh dưới 2 phiếu là trung lập. Kịch bản chờ ở vùng H4 gần nhất theo bias, cắt lỗ ngoài vùng nửa ADR, chốt lời ở 1R và 2R, hết ngày thì đóng. Kết quả được chấm theo mức 2R bằng nến 1 giờ, chưa trừ phí, và lưu ở `plans` trong docs/data.js. Thử trên 547 phiên COMEX (8/2024–12/2026): bias không đoán được hướng phiên tốt hơn ngẫu nhiên; 282 kịch bản khớp, trung bình +0,13R, sai số 0,15R, nên chưa đủ để kết luận có lãi.
+
 ## Lịch kinh tế
 
 Lịch tuần lấy tự động từ Forex Factory. Ngày công bố việc làm, CPI và quyết định của Fed nằm trong schedule.json (giờ New York), cũng dùng để tính xác suất Fed. Mỗi cuối năm cần thêm ngày của năm sau từ [BLS](https://www.bls.gov/schedule/) và [Fed](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm).

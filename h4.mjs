@@ -26,3 +26,40 @@ export function analyse(bars){
  zones.sort((a,b)=>a.lo-b.lo);
  return {price,adr,above:zones.filter(z=>z.lo>price).slice(0,3),inside:zones.find(z=>z.lo<=price&&z.hi>=price),below:zones.filter(z=>z.hi<price).slice(-3).reverse()}
 }
+
+const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+// Ngày giao dịch (đổi lúc 18:00 giờ New York) và giờ New York.
+export function trading(t){
+ const p=Object.fromEntries(date.formatToParts(t*1000).map(x=>[x.type,x.value]));
+ return [new Date(Date.UTC(p.year,p.month-1,p.day)+(+p.hour>=18?864e5:0)).toISOString().slice(0,10),+p.hour]
+}
+const top=a=>Math.max(...a.map(r=>r[2])),bottom=a=>Math.min(...a.map(r=>r[3]));
+// Cao nhất, thấp nhất của phiên Á, Âu, Mỹ trong một ngày giao dịch, từ nến 1 giờ.
+export function sessions(rows,day){
+ const parts=rows.map(r=>[r,...trading(r[0])]).filter(x=>x[1]===day);
+ return [['Á',h=>h>=18||h<3],['Âu',h=>h>=3&&h<8],['Mỹ',h=>h>=8&&h<17]].map(([name,on])=>{const a=parts.filter(x=>on(x[2])).map(x=>x[0]);return a.length?[name,bottom(a),top(a)]:null}).filter(Boolean)
+}
+const ema=(a,n)=>a.reduce((e,x)=>e+(x-e)*2/(n+1));
+// Sáu yếu tố bỏ phiếu: 1 là tăng, -1 là giảm.
+export function bias({bars,poc,m50,high,low,dxy}){
+ const price=bars.at(-1)[4],c=bars.map(b=>b[4]),slow=ema(c,50),votes={ema:ema(c,20)-slow,price:price-slow,poc:poc?price-poc:0,d50:price-m50,mid:price-(high+low)/2,dxy:dxy[0]-dxy.at(-1)};
+ for(const k in votes)votes[k]=Math.sign(votes[k]);
+ return {votes,score:Object.values(votes).reduce((a,b)=>a+b,0)}
+}
+// Kịch bản: chờ ở mép gần của vùng H4 gần nhất, cắt lỗ ngoài vùng nửa ADR, chốt lời ở 1R và 2R. Bias dưới 2 phiếu thì không có.
+export function plan(a,score){
+ const dir=Math.sign(score),z=Math.abs(score)<2?null:dir<0?a.above[0]:a.below[0];
+ if(!z)return null;
+ const entry=dir<0?z.lo:z.hi,stop=dir<0?z.hi+a.adr*.5:z.lo-a.adr*.5,risk=Math.abs(stop-entry);
+ return {dir,entry,stop,tp1:entry+dir*risk,tp2:entry+dir*risk*2}
+}
+// Chấm kịch bản theo nến 1 giờ của một ngày: null nếu không khớp, nếu có là số R. Nến chạm cả hai mức thì tính thua.
+export function grade(p,rows){
+ const risk=Math.abs(p.stop-p.entry),lost=b=>p.dir<0?b[2]>=p.stop:b[3]<=p.stop;let on=false;
+ for(const b of rows){
+ if(!on){if(b[3]<=p.entry&&b[2]>=p.entry){on=true;if(lost(b))return -1}continue}
+ if(lost(b))return -1;
+ if(p.dir<0?b[3]<=p.tp2:b[2]>=p.tp2)return 2
+ }
+ return on?p.dir*(rows.at(-1)[4]-p.entry)/risk:null
+}
