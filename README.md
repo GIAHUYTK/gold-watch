@@ -52,14 +52,18 @@ Chạy node update.mjs với Node.js 22 trở lên để tải lại tại máy.
 
 ## Tin tóm tắt qua Telegram
 
-notify.mjs gửi một tin sau mỗi phiên: giá đóng cửa, nhận định, vùng giá gần nhất, ADR, tin và lịch sắp tới. Lượt đưa code lên không gửi. Bấm Run workflow thì luôn gửi, dùng để thử.
+notify.mjs gửi một tin sau mỗi phiên: giá, DXY, ADR, POC, kháng cự và hỗ trợ khung H4, tin và lịch sắp tới. Không gửi khi nến ngày lệch giá theo giờ. Lượt đưa code lên không gửi. Bấm Run workflow thì luôn gửi, dùng để thử.
 
 1. Trong Telegram, nhắn @BotFather, gửi /newbot và làm theo để lấy token.
 2. Trên GitHub: Settings → Secrets and variables → Actions → New repository secret, tên TELEGRAM_TOKEN, dán token. Không ghi token vào code vì kho công khai.
 3. Nhắn cho bot một tin bất kỳ, rồi Actions → Market data → Run workflow. Bot trả lời mã chat của bạn.
 4. Tạo secret thứ hai tên TELEGRAM_CHAT với mã chat đó, rồi Run workflow lần nữa để nhận tin đầu tiên.
 
-Xóa hai secret này để ngừng gửi.
+5. Muốn dùng giá vàng giao ngay XAU/USD: lấy mã miễn phí ở twelvedata.com, lưu thành secret TWELVE_KEY. Khi thiếu mã hoặc lỗi, tin dùng giá COMEX và ghi rõ.
+
+Xóa hai secret Telegram để ngừng gửi.
+
+Cách tính trong h4.mjs. Nến H4 tính từ 18:00 giờ New York. ADR là trung bình cao nhất trừ thấp nhất của 14 nến. POC là mức giá có khối lượng COMEX lớn nhất trong 30 nến, bước 2 USD, cộng chênh lệch giữa giá giao ngay và COMEX. Kháng cự và hỗ trợ gom các đỉnh, đáy của 180 nến thành vùng rộng tối đa 0,6 ADR.
 
 ## Lịch kinh tế
 

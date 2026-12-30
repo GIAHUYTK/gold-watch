@@ -43,16 +43,19 @@ function candles(o){
 async function prices(s,range,interval){
  const rows=[...candles(await chart(s,range,interval)).values()].filter(r=>r[0]<running);
  if(rows.length<10)throw Error('short series');
- // Khi phiên mới đã mở, Yahoo để trống giá đóng cửa của nến ngày vừa xong. Dựng lại nến đó từ giá theo giờ,
- // giá đóng cửa lấy mức chốt phiên trước mà Yahoo trả kèm. Lượt sau sẽ thay bằng nến ngày chính thức.
- if(rows.at(-1)[0]<running-86400){
+ // Khi phiên mới đã mở, nến ngày vừa xong của Yahoo có thể bị trống hoặc chứa giá của phiên mới.
+ // So với nến dựng từ giá theo giờ: nếu thiếu hoặc không bao trùm thì thay, giá đóng cửa lấy mức chốt phiên Yahoo trả kèm.
  try{
- const [hours,today]=await Promise.all([chart(s,'5d','1h'),chart(s,'1d','5m')]),built=candles(hours),opened=built.has(running),settled=today.meta.chartPreviousClose;
- const missing=[...built.values()].filter(r=>r[0]>rows.at(-1)[0]&&r[0]<running),newest=missing.at(-1);
- if(newest&&opened&&settled>=newest[3]&&settled<=newest[2])newest[4]=+settled.toFixed(4);
- rows.push(...missing);if(newest)console.log('dựng nến',s,newest)
- }catch(e){console.warn('nến thiếu',s,e.message)}
+ const built=candles(await chart(s,'5d','1h')),newest=[...built.values()].filter(r=>r[0]<running).at(-1),old=rows.find(r=>r[0]===newest?.[0]);
+ const slack=newest?(newest[2]-newest[3])*.02:0;
+ if(newest&&newest[0]>=rows.at(-1)[0]&&(!old||built.has(running)&&(old[2]<newest[2]-slack||old[3]>newest[3]+slack))){
+ const before=rows.filter(r=>r[0]<newest[0]),settled=(await chart(s,'1d','5m')).meta.chartPreviousClose;
+ // Mức chốt trùng phiên trước nữa nghĩa là Yahoo chưa chuyển ngày: giữ giá giao dịch cuối.
+ if(built.has(running)&&settled>=newest[3]&&settled<=newest[2]&&Math.abs(settled-before.at(-1)[4])>1e-3)newest[4]=+settled.toFixed(4);
+ console.log('dựng nến',s,JSON.stringify(newest),'thay',JSON.stringify(old));
+ return [...before,newest]
  }
+ }catch(e){console.warn('kiểm tra nến',s,e.message)}
  return rows
 }
 for(const k of Object.keys(m))if(/^[mh]\d$|^(daily|info)$/.test(k))delete m[k];

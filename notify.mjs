@@ -1,8 +1,9 @@
 // Gửi tin tóm tắt mỗi phiên qua Telegram. Token và mã chat nằm trong GitHub Secrets, không in ra nhật ký.
 import fs from 'node:fs';
 import './rules.js';
+import {h4,poc,analyse} from './h4.mjs';
 const {TELEGRAM_TOKEN:token,TELEGRAM_CHAT:chat,GITHUB_EVENT_NAME:event}=process.env,api=process.env.TELEGRAM_API||'https://api.telegram.org';
-const {closes,levels,sides,calendar,verdict}=globalThis.rules,dbFile='docs/data.js',now=Date.now();
+const {closes,levels,calendar}=globalThis.rules,dbFile='docs/data.js',now=Date.now();
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const num=(x,n=0)=>x.toLocaleString('vi-VN',{minimumFractionDigits:n,maximumFractionDigits:n});
 const time=t=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(t).map(x=>[x.type,x.value]));return p.hour+':'+p.minute+' '+p.day+'/'+p.month};
@@ -12,14 +13,51 @@ async function call(method,body){
  if(!o.ok)throw Error('Telegram '+r.status+' '+(o.description||''));
  return o.result
 }
-export function message(m,db,since){
- const lv=levels(m),gold=closes(m,0),change=(gold.at(-1)[1]/gold.at(-2)[1]-1)*100,{trend,...rest}=sides(m,db),count=v=>Object.values(rest).filter(x=>x===v).length;
- const mark=([name,v])=>'  '+num(v)+' · '+name+' ('+(v>lv.price?'+':'')+num((v/lv.price-1)*100,1)+'%)';
- const above=lv.marks.filter(x=>x[1]>lv.price).slice(-2),below=lv.marks.filter(x=>x[1]<=lv.price).slice(0,2);
- const out=['<b>🟡 VÀNG phiên '+lv.day.slice(8)+'/'+lv.day.slice(5,7)+': '+num(lv.price)+' USD ('+(change>0?'+':'')+num(change,2)+'%)</b>',verdict(trend,count(1),count(-1))+'.','','<b>Vùng giá quan trọng</b>'];
- if(above.length)out.push('▲ Phía trên',...above.map(mark));
- if(below.length)out.push('▼ Phía dưới',...below.map(mark));
- out.push('ADR: '+num(lv.adr)+' USD/ngày · phiên này '+num(lv.high-lv.low)+' USD ('+num((lv.high-lv.low)/lv.adr*100)+'%)');
+const good=r=>r.slice(0,5).every(v=>Number.isFinite(v)&&v>0);
+async function yahoo(range,interval){
+ for(const host of ['query1','query2'])try{
+ const r=await fetch((process.env.YAHOO_API||'https://'+host+'.finance.yahoo.com')+'/v8/finance/chart/GC=F?range='+range+'&interval='+interval,{signal:AbortSignal.timeout(14000),headers:{'User-Agent':'Mozilla/5.0'}});
+ const o=(await r.json()).chart.result[0],q=o.indicators.quote[0],rows=o.timestamp.map((t,i)=>[t,q.open[i],q.high[i],q.low[i],q.close[i],q.volume[i]]).filter(good);
+ if(rows.length>100)return rows
+ }catch{}
+ throw Error('Không tải được giá COMEX '+interval)
+}
+// Vàng giao ngay XAU/USD từ Twelve Data, nến 1 giờ theo UTC.
+async function spot(){
+ const key=process.env.TWELVE_KEY;if(!key)return;
+ const r=await fetch((process.env.TWELVE_API||'https://api.twelvedata.com')+'/time_series?symbol=XAU/USD&interval=1h&outputsize=1000&timezone=UTC',{signal:AbortSignal.timeout(15000),headers:{Authorization:'apikey '+key}}),o=await r.json();
+ if(!Array.isArray(o.values))throw Error('Twelve Data '+(o.code||r.status)+' '+String(o.message||'').replaceAll(key,'***').slice(0,160));
+ return o.values.map(v=>[Date.parse(v.datetime.replace(' ','T')+'Z')/1000,+v.open,+v.high,+v.low,+v.close]).filter(good).sort((a,b)=>a[0]-b[0])
+}
+export async function frame(){
+ const [hours,fine]=await Promise.all([yahoo('3mo','1h'),yahoo('1mo','5m')]),future=h4(hours,now);
+ let bars=future,shift=0,source='COMEX';
+ try{
+ const rows=await spot();
+ if(rows){
+ const b=h4(rows,now),at=new Map(hours.map(r=>[r[0],r[4]])),gaps=rows.filter(r=>at.has(r[0])).slice(-24).map(r=>r[4]-at.get(r[0])).sort((x,y)=>x-y),gap=gaps[gaps.length>>1];
+ if(b.length<60||b.at(-1)[0]!==future.at(-1)[0]||!(Math.abs(gap)<future.at(-1)[4]*.03))throw Error('Giá giao ngay thiếu hoặc lệch xa COMEX');
+ bars=b;shift=gap;source='XAU/USD'
+ }
+ }catch(e){console.log('::warning::'+e.message)}
+ const p=poc(fine,future.at(-30)[0]);
+ return {...analyse(bars),poc:p&&p+shift,source,hours}
+}
+// Nến ngày trên trang phải khớp giá theo giờ của cùng phiên, nếu không thì không gửi.
+export function verify(m,hours){
+ const [t,,high,low,close]=m.d0.at(-1),rows=hours.filter(r=>r[0]*1000>=t*1000-864e5+22*36e5&&r[0]*1000<t*1000+22*36e5);
+ if(rows.length<4)return;
+ const top=Math.max(...rows.map(r=>r[2])),bottom=Math.min(...rows.map(r=>r[3])),span=top-bottom;
+ if(high-low<span*.7||close>top+span*.1||close<bottom-span*.1)throw Error('Nến ngày lệch giá theo giờ, chưa gửi tin')
+}
+export function message(m,f,since){
+ const dxy=closes(m,2),change=(dxy.at(-1)[1]/dxy.at(-2)[1]-1)*100,gap=f.poc&&f.price-f.poc;
+ const zone=z=>(num(z.lo)===num(z.hi)?num(z.lo):num(z.lo)+' – '+num(z.hi))+' ('+(z.name||'chạm '+z.n+' lần')+')';
+ const out=['<b>🟡 VÀNG '+num(f.price)+'</b> · DXY '+num(dxy.at(-1)[1],2)+' ('+(change>0?'+':'')+num(change,2)+'%)','','<b>Khung H4</b>','ADR H4: '+num(f.adr)+' USD/nến'];
+ if(f.poc)out.push('POC H4: '+num(f.poc)+' · giá đang '+(Math.abs(gap)<1?'ngay tại POC':(gap>0?'trên':'dưới')+' POC '+num(Math.abs(gap))+' USD'));
+ if(f.inside)out.push('Giá đang trong vùng '+zone(f.inside));
+ out.push('','<b>▲ Kháng cự H4</b>',...f.above.map(zone));if(!f.above.length)out.push('Chưa có, giá đang ở đỉnh 30 phiên');
+ out.push('','<b>▼ Hỗ trợ H4</b>',...f.below.map(zone));if(!f.below.length)out.push('Chưa có, giá đang ở đáy 30 phiên');
  // Tin mới từ lần gửi trước, tin có tác động rõ xếp trước.
  const level=n=>Math.max(n.gold?.[1]||0,n.usd?.[1]||0),effect=(name,e)=>e?.[0]?name+' '+(e[0]>0?'▲':'▼')+' '+['','nhẹ','vừa','mạnh'][e[1]]:'';
  const news=(m.news||[]).filter(n=>n.t>since&&/^https:\/\/vnexpress\.net\//.test(n.url)).sort((a,b)=>level(b)-level(a)||b.t-a.t).slice(0,4);
@@ -28,7 +66,7 @@ export function message(m,db,since){
  const next=calendar(m,now).slice(0,3);
  if(next.length)out.push('','<b>Lịch sắp tới</b>',...next.map(([t,title,f])=>'• '+time(t)+': '+safe(title)+(f?' (dự báo '+safe(f)+')':'')));
  if(m.errors?.length)out.push('','⚠️ Một số nguồn chưa cập nhật được.');
- out.push('','<a href="https://giahuytk.github.io/gold-watch/">Xem chi tiết</a> · Tự tổng hợp, không phải khuyến nghị mua bán.');
+ out.push('','<a href="https://giahuytk.github.io/gold-watch/">Xem chi tiết</a> · Giá '+(f.source==='COMEX'?'vàng tương lai COMEX':'vàng giao ngay XAU/USD, khối lượng POC từ COMEX')+'. Không phải khuyến nghị mua bán.');
  return out.join('\n')
 }
 async function run(){
@@ -43,7 +81,8 @@ async function run(){
  if(!day)throw Error('Thiếu giá vàng');
  if(event!=='workflow_dispatch'&&db.sent?.day===day){console.log('Phiên '+day+' đã gửi.');return}
  const again=event==='workflow_dispatch'&&db.sent?.day===day,since=Math.max(now-4*864e5,again||!db.sent?now-36*36e5:db.sent.t);
- await call('sendMessage',{chat_id:chat,text:message(m,db,since),parse_mode:'HTML',link_preview_options:{is_disabled:true}});
- db.sent={day,t:now};fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db));console.log('Đã gửi phiên '+day)
+ const f=await frame();verify(m,f.hours);
+ await call('sendMessage',{chat_id:chat,text:message(m,f,since),parse_mode:'HTML',link_preview_options:{is_disabled:true}});
+ db.sent={day,t:now};fs.writeFileSync(dbFile,'window.DB='+JSON.stringify(db));console.log('Đã gửi phiên '+day+', nguồn '+f.source)
 }
-await run().catch(e=>{console.log('::warning::'+e.message);process.exitCode=1});
+if(process.argv[1]?.endsWith('notify.mjs'))await run().catch(e=>{console.log('::warning::'+e.message);process.exitCode=1});
